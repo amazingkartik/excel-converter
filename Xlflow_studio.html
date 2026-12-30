@@ -1,0 +1,3148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XlFlow Studio — Multi-Format Excel Converter</title>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- Core Browser Engines: Icons, SheetJS, ExcelJS, JSZip -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+    <style>
+        html, body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Custom sleek scrollbars */
+        .studio-scroll::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        .studio-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .studio-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+            border: 2px solid #f1f5f9;
+        }
+        .studio-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .thin-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .thin-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .thin-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+
+        .dropzone-dragover {
+            border-color: #4f46e5 !important;
+            background-color: #eef2ff !important;
+            transform: scale(1.005);
+        }
+
+        /* Read-Only Preview Spreadsheet Grid */
+        #preview-table {
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: auto;
+            background-color: #ffffff;
+            min-width: max-content;
+        }
+
+        #preview-table thead th.corner-hdr {
+            position: sticky;
+            top: 0;
+            left: 0;
+            z-index: 30;
+            background-color: #e2e8f0;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            width: 46px;
+            min-width: 46px;
+            user-select: none;
+        }
+
+        #preview-table thead th.col-hdr {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background-color: #f1f5f9;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            color: #475569;
+            font-size: 11px;
+            font-weight: 700;
+            height: 28px;
+            padding: 0 8px;
+            text-align: center;
+            user-select: none;
+            transition: background-color 0.12s ease, color 0.12s ease;
+        }
+        #preview-table thead th.col-hdr.active-axis {
+            background-color: #e0e7ff;
+            color: #4338ca;
+            border-bottom: 2px solid #4f46e5;
+        }
+
+        #preview-table tbody td.row-hdr {
+            position: sticky;
+            left: 0;
+            z-index: 10;
+            background-color: #f8fafc;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #e2e8f0;
+            color: #64748b;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            text-align: center;
+            padding: 2px 6px;
+            width: 46px;
+            min-width: 46px;
+            user-select: none;
+            transition: background-color 0.12s ease, color 0.12s ease;
+        }
+        #preview-table tbody td.row-hdr.active-axis {
+            background-color: #e0e7ff;
+            color: #4338ca;
+            border-right: 2px solid #4f46e5;
+        }
+
+        #preview-table tbody td.sheet-cell {
+            position: relative;
+            box-sizing: border-box;
+            border-right: 1px solid #e2e8f0;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 4px 8px;
+            font-size: 12px;
+            line-height: 1.35;
+            color: #0f172a;
+            background-clip: padding-box;
+            cursor: default;
+            vertical-align: middle;
+        }
+
+        #preview-table tbody td.sheet-cell.cell-selected {
+            outline: 2px solid #4f46e5;
+            outline-offset: -2px;
+            z-index: 5;
+        }
+
+        #preview-table tbody td.sheet-cell.has-formula::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            border-width: 0 6px 6px 0;
+            border-style: solid;
+            border-color: transparent #7c3aed transparent transparent;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/60 text-slate-900 selection:bg-indigo-600 selection:text-white">
+
+    <!-- Shared Hidden File Input -->
+    <input id="file-input" type="file" class="hidden" accept=".xlsx,.xls,.xlsb,.xlsm,.ods,.csv,.tsv,.txt,.xml,.html,.htm" />
+
+    <!-- ===================================================================== -->
+    <!-- STICKY TOP HEADER BAR                                                 -->
+    <!-- ===================================================================== -->
+    <header class="w-full border-b border-slate-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-indigo-200 shrink-0">
+                    <i data-lucide="arrow-right-left" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">
+                            XLFlow <span class="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">Studio</span>
+                        </h1>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-700 shrink-0">Zero-Loss Converter</span>
+                    </div>
+                    <p class="text-xs text-slate-500 hidden sm:block">Multi-Format Excel Converter &amp; Local Password Unlocker</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0">
+                <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span class="hidden sm:inline">Local Browser Engine</span>
+                    <span class="sm:hidden">Local</span>
+                </span>
+
+                <!-- Header Replace & Clear File Buttons (Shown only when a file is loaded) -->
+                <button id="btn-header-replace" type="button" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition cursor-pointer" title="Load a different spreadsheet file">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span class="hidden sm:inline">Replace File</span>
+                </button>
+
+                <button id="btn-header-clear" type="button" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer" title="Unload active file and start over">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>Clear File</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN TWO-STATE CONVERTER CONTAINER                                    -->
+    <!-- ===================================================================== -->
+    <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+
+        <!-- ================================================================= -->
+        <!-- STATE A: UPLOAD DROPZONE VIEW (Shown when no file is loaded)      -->
+        <!-- ================================================================= -->
+        <section id="upload-view" class="max-w-4xl w-full space-y-8">
+            <!-- Hero Heading -->
+            <div class="text-center space-y-3 max-w-2xl mx-auto">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 shadow-xs text-xs font-semibold text-slate-600">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    100% Client-Side Processing — Files Never Leave Your Browser
+                </div>
+                <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+                    Unlock &amp; Convert Any Excel Format With <span class="bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 bg-clip-text text-transparent">Zero Style Loss</span>
+                </h2>
+                <p class="text-sm sm:text-base text-slate-600">
+                    Convert legacy <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-xs text-indigo-700">.xls</code>, modern <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-xs text-emerald-700">.xlsx</code>, binary <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-xs text-violet-700">.xlsb</code>, password-protected workbooks, ODS, CSV, or TSV across 8 formats while keeping true 24-bit colors, borders, and formulas intact.
+                </p>
+            </div>
+
+            <!-- Drag & Drop Upload Card -->
+            <div id="upload-dropzone" class="group relative rounded-3xl border-2 border-dashed border-indigo-300 bg-white/95 hover:border-indigo-500 hover:bg-indigo-50/30 transition-all duration-200 p-8 sm:p-12 text-center shadow-xl shadow-indigo-100/50 cursor-pointer">
+                <div class="max-w-xl mx-auto flex flex-col items-center space-y-5">
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200 group-hover:scale-105 transition-transform">
+                        <i data-lucide="file-up" class="w-8 h-8"></i>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <h3 class="text-xl font-extrabold text-slate-900">Drop your spreadsheet here, or click to browse</h3>
+                        <p class="text-sm text-slate-500">Automatically detects &amp; unlocks encrypted RC4 CryptoAPI .xls and AES .xlsx workbooks</p>
+                    </div>
+
+                    <!-- Colorful Input Format Badges -->
+                    <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">.XLSX</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">.XLS (97–2003)</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-violet-100 text-violet-800 border border-violet-200">.XLSB</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200">.XLSM</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200">.ODS</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">.CSV</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-100 text-teal-800 border border-teal-200">.TSV</span>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">.XML / .HTML</span>
+                    </div>
+
+                    <div class="pt-2">
+                        <span class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm shadow-md shadow-indigo-200 group-hover:bg-indigo-700 transition">
+                            <i data-lucide="folder-open" class="w-4 h-4"></i>
+                            Choose Spreadsheet File
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4-Card Feature Row -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="rounded-2xl bg-white p-4 border border-slate-200/90 shadow-xs flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Multi-Version Conversion</h4>
+                        <p class="text-xs text-slate-500 mt-1">Export seamlessly to .xlsx, .xls, .xlsb, .ods, .html, .csv, .tsv &amp; .json.</p>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-white p-4 border border-slate-200/90 shadow-xs flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="key-round" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Local Password Unlock</h4>
+                        <p class="text-xs text-slate-500 mt-1">Decrypts RC4 CryptoAPI .xls and AES .xlsx workbooks locally via Pyodide.</p>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-white p-4 border border-slate-200/90 shadow-xs flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="palette" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">24-Bit Style Fidelity</h4>
+                        <p class="text-xs text-slate-500 mt-1">Preserves exact RGB/Theme colors, merged borders, currency formats &amp; formulas.</p>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-white p-4 border border-slate-200/90 shadow-xs flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="eye" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Pre-Export Preview</h4>
+                        <p class="text-xs text-slate-500 mt-1">Verify sheets, colors, borders, logos &amp; formulas in a read-only preview modal.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- STATE B: CONVERTER WORKSPACE CARD (Shown once a file is loaded)   -->
+        <!-- ================================================================= -->
+        <section id="converter-view" class="hidden max-w-4xl w-full">
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-indigo-100/40 overflow-hidden">
+
+                <!-- 1. Active File Summary Bar -->
+                <div class="p-5 sm:p-6 bg-slate-50/90 border-b border-slate-200/90 flex flex-col gap-4">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <!-- File Info -->
+                        <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-200 shrink-0">
+                                <i data-lucide="file-spreadsheet" class="w-6 h-6"></i>
+                            </div>
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 id="file-name-label" class="text-base sm:text-lg font-extrabold text-slate-900 truncate max-w-[240px] sm:max-w-[360px]">workbook.xlsx</h2>
+                                    <span id="file-ext-badge" class="px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase bg-indigo-100 text-indigo-800 border border-indigo-200">XLSX</span>
+                                    <span id="file-unlocked-badge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                        <i data-lucide="unlock" class="w-3 h-3"></i>
+                                        Unlocked
+                                    </span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
+                                    <span id="file-size-label" class="font-mono">0 KB</span>
+                                    <span>•</span>
+                                    <span id="file-sheets-count">1 Worksheet</span>
+                                    <span>•</span>
+                                    <span id="file-cells-summary" class="text-slate-600 font-semibold">0 Cells • 0 Formulas • 0 Merges</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Preview, Replace & Clear File Buttons -->
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button id="btn-card-preview" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold shadow-2xs transition cursor-pointer" title="Preview workbook sheets, colors, borders &amp; formulas">
+                                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                                <span>Preview Workbook</span>
+                            </button>
+                            <button id="btn-replace-file" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold shadow-2xs transition cursor-pointer" title="Load a different spreadsheet file">
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-indigo-600"></i>
+                                <span>Replace File</span>
+                            </button>
+                            <button id="btn-card-clear" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold shadow-2xs transition cursor-pointer" title="Clear loaded file from memory">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>Clear File</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Detected Sheet Names Pills -->
+                    <div class="flex items-center gap-2 flex-wrap pt-0.5">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Detected Sheets:</span>
+                        <div id="sheet-pills-list" class="flex flex-wrap items-center gap-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- 2. Target Format Selection & Export Settings -->
+                <div class="p-5 sm:p-6 space-y-6">
+                    <!-- Dynamic Fidelity Banner -->
+                    <div id="fidelity-banner" class="rounded-2xl p-4 border bg-emerald-50/90 border-emerald-200 text-emerald-950 text-xs space-y-1">
+                        <div class="flex items-center gap-1.5 font-extrabold text-emerald-800">
+                            <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
+                            <span id="fidelity-banner-title">ExcelJS Lossless Styled Engine</span>
+                        </div>
+                        <p id="fidelity-banner-desc" class="leading-relaxed text-emerald-900/90">
+                            Preserves 24-bit colors, borders, merged banners, column widths, row heights, embedded images, and live formulas.
+                        </p>
+                    </div>
+
+                    <!-- 8 Target Format Cards Grid -->
+                    <div class="space-y-2.5">
+                        <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500">Select Target Output Format</label>
+                        <div id="format-cards-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                    </div>
+
+                    <!-- Output Filename & Conditional Single-Sheet / Formula Options -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                        <div class="space-y-1.5">
+                            <label for="output-filename" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Output Filename</label>
+                            <div class="flex items-center rounded-xl border border-slate-300 bg-slate-50 focus-within:bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden">
+                                <input id="output-filename" type="text" value="converted_workbook" class="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-800 bg-transparent outline-none" />
+                                <span id="output-ext-addon" class="px-3.5 py-2.5 bg-slate-200/80 text-slate-700 font-mono text-xs font-bold border-l border-slate-300 select-none">.xlsx</span>
+                            </div>
+                        </div>
+
+                        <div id="single-sheet-picker-wrap" class="hidden space-y-1.5">
+                            <label for="source-sheet-select" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Worksheet to Export</label>
+                            <select id="source-sheet-select" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"></select>
+                        </div>
+                    </div>
+
+                    <div id="text-formula-options" class="hidden rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
+                        <label for="formula-export-mode" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Formula Export Mode (CSV / TSV / JSON)</label>
+                        <select id="formula-export-mode" class="w-full sm:max-w-sm rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500">
+                            <option value="values">Export Calculated Values (Recommended)</option>
+                            <option value="formulas">Export Formula Strings (=SUM...)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 3. Primary Action Footer (Clear + Preview Before Convert + Convert & Download) -->
+                <div class="px-5 sm:px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <button id="btn-footer-clear" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-300 hover:border-rose-200 text-xs font-extrabold transition cursor-pointer">
+                        <i data-lucide="x-circle" class="w-4 h-4"></i>
+                        <span>Clear &amp; Start Over</span>
+                    </button>
+
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 sm:justify-end">
+                        <button id="btn-footer-preview" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-extrabold text-sm shadow-2xs active:scale-[0.99] transition cursor-pointer" title="Inspect sheets, colors, borders, logos &amp; formulas before converting">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                            <span>Preview Before Convert</span>
+                        </button>
+
+                        <button id="btn-convert-download" type="button" class="sm:min-w-[250px] py-3.5 px-6 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-700 hover:from-indigo-700 hover:via-violet-700 hover:to-indigo-800 text-white font-extrabold text-sm shadow-lg shadow-indigo-200 active:scale-[0.99] transition flex items-center justify-center gap-2 cursor-pointer">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span id="btn-download-label">Convert &amp; Download .XLSX</span>
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- READ-ONLY WORKBOOK PREVIEW MODAL                                      -->
+    <!-- ===================================================================== -->
+    <div id="preview-modal" class="hidden fixed inset-0 z-40 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+        <div id="preview-modal-dialog" class="max-w-7xl w-full h-[88vh] bg-white rounded-2xl shadow-2xl border border-slate-700/40 flex flex-col overflow-hidden">
+
+            <!-- 1. Modal Dark Slate Top Bar -->
+            <header class="shrink-0 bg-slate-900 text-white px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800">
+                <!-- Left: Title + File Pill -->
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-400 flex items-center justify-center text-white shadow shrink-0">
+                        <i data-lucide="eye" class="w-4 h-4"></i>
+                    </div>
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="preview-filename" class="text-xs sm:text-sm font-extrabold text-white truncate max-w-[160px] sm:max-w-[260px]">workbook.xlsx</span>
+                        <span id="preview-ext-badge" class="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 shrink-0">XLSX</span>
+                        <span class="hidden md:inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">Read-Only Preview</span>
+                    </div>
+                </div>
+
+                <!-- Right: Search, Show Formulas (fx), Zoom Controls, Direct Convert Shortcut & Close -->
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <!-- Search Input -->
+                    <div class="relative w-36 sm:w-44">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input id="preview-search-input" type="text" placeholder="Search cells..." class="w-full h-8 pl-8 pr-6 rounded-lg border border-slate-700 bg-slate-800 focus:bg-slate-800/90 focus:border-indigo-400 text-xs text-white placeholder-slate-400 outline-none transition" />
+                        <button id="btn-preview-clear-search" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+
+                    <!-- Show Formulas Toggle -->
+                    <button id="btn-preview-formulas" type="button" class="h-8 px-2.5 rounded-lg border border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer" title="Toggle formula strings (=SUM) vs calculated values">
+                        <span class="font-serif italic font-extrabold">fx</span>
+                        <span class="hidden lg:inline">Show Formulas</span>
+                    </button>
+
+                    <!-- Zoom Controls (- / 100% / + / Fit) -->
+                    <div class="inline-flex items-center h-8 rounded-lg border border-slate-700 bg-slate-800 p-0.5">
+                        <button id="btn-preview-zoom-out" type="button" class="w-6 h-full rounded flex items-center justify-center text-slate-300 hover:bg-slate-700 hover:text-white text-xs font-bold cursor-pointer" title="Zoom Out">−</button>
+                        <button id="btn-preview-zoom-reset" type="button" class="px-2 h-full rounded text-[11px] font-mono font-bold text-slate-200 hover:bg-slate-700 cursor-pointer" title="Reset Zoom to 100%">100%</button>
+                        <button id="btn-preview-zoom-in" type="button" class="w-6 h-full rounded flex items-center justify-center text-slate-300 hover:bg-slate-700 hover:text-white text-xs font-bold cursor-pointer" title="Zoom In">+</button>
+                        <div class="w-px h-4 bg-slate-700 mx-0.5"></div>
+                        <button id="btn-preview-zoom-fit" type="button" class="px-2 h-full rounded text-[11px] font-bold text-indigo-300 hover:bg-slate-700 cursor-pointer" title="Fit sheet width to modal">Fit</button>
+                    </div>
+
+                    <!-- Direct Convert & Download Shortcut -->
+                    <button id="btn-preview-convert" type="button" class="h-8 px-3 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-extrabold shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span id="btn-preview-convert-label">Convert &amp; Download</span>
+                    </button>
+
+                    <!-- Close Preview Button -->
+                    <button id="btn-close-preview" type="button" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-600 border border-slate-700 hover:border-rose-500 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer" title="Close Preview (Esc)">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- 2. Subtle Read-Only Cell Inspector Sub-bar -->
+            <div class="h-8 shrink-0 bg-slate-50 border-b border-slate-200 px-3 flex items-center gap-2 text-xs">
+                <span id="preview-cell-ref" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-mono text-[11px] font-extrabold shrink-0">A1</span>
+                <span class="text-slate-400 font-serif italic font-bold select-none">fx</span>
+                <span id="preview-cell-val" class="font-mono text-slate-700 truncate flex-1">Click any cell to inspect its formatted value or formula</span>
+            </div>
+
+            <!-- 3. Scrollable Read-Only High-Fidelity Spreadsheet Canvas -->
+            <div id="preview-scroll-canvas" class="flex-1 min-h-0 overflow-auto bg-white relative studio-scroll">
+                <table id="preview-table">
+                    <thead id="preview-thead"></thead>
+                    <tbody id="preview-tbody"></tbody>
+                </table>
+            </div>
+
+            <!-- Optional Large-Sheet Pagination Banner (Shown ONLY if rows > 2,500) -->
+            <div id="preview-pagination-banner" class="hidden shrink-0 px-3 py-1.5 bg-amber-50 border-t border-amber-200 flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 text-amber-900 font-medium">
+                    <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+                    <span id="preview-pagination-text">Showing first 2,500 rows for instant responsiveness.</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-preview-more-rows" type="button" class="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-800 font-bold hover:bg-amber-100 cursor-pointer">+2,500 Rows</button>
+                    <button id="btn-preview-all-rows" type="button" class="px-2.5 py-1 rounded bg-amber-600 text-white font-bold hover:bg-amber-700 cursor-pointer">Load All Rows</button>
+                </div>
+            </div>
+
+            <!-- 4. Modal Bottom Bar: Sheet Tabs + Counters -->
+            <footer class="h-10 shrink-0 bg-slate-100 border-t border-slate-300 px-3 flex items-center justify-between gap-3">
+                <!-- Horizontally Scrollable Sheet Tabs -->
+                <div id="preview-sheet-tabs" class="flex items-center gap-1 overflow-x-auto thin-scroll py-1 flex-1 min-w-0"></div>
+
+                <!-- Right Fidelity Counters -->
+                <div class="hidden md:flex items-center gap-1.5 shrink-0 text-[11px] font-semibold">
+                    <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
+                        Grid: <strong id="pstat-grid" class="text-indigo-700 font-mono">0×0</strong>
+                    </span>
+                    <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
+                        Cells: <strong id="pstat-cells" class="font-mono">0</strong>
+                    </span>
+                    <span class="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-200 text-violet-800">
+                        Formulas: <strong id="pstat-formulas" class="font-mono">0</strong>
+                    </span>
+                    <span class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800">
+                        Merged: <strong id="pstat-merges" class="font-mono">0</strong>
+                    </span>
+                    <span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800">
+                        Styled: <strong id="pstat-styled" class="font-mono">0</strong>
+                    </span>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- GLOBAL LOADING / ENGINE PROGRESS OVERLAY                              -->
+    <!-- ===================================================================== -->
+    <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 flex items-center gap-4">
+            <div class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+                <div class="w-6 h-6 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+            <div class="min-w-0">
+                <h4 id="loading-title" class="text-sm font-extrabold text-slate-900">Processing Workbook...</h4>
+                <p id="loading-subtitle" class="text-xs text-slate-500 mt-0.5 leading-relaxed">Preserving styles, borders, merged cells, and formulas.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- PASSWORD PROMPT MODAL (Pre-warms Pyodide + msoffcrypto-tool)          -->
+    <!-- ===================================================================== -->
+    <div id="password-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4">
+            <div class="flex items-start gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="lock" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h3 class="text-base font-extrabold text-slate-900">Password Required</h3>
+                    <p id="pwd-file-desc" class="text-xs text-slate-500 mt-0.5 break-all">This workbook is encrypted. Enter its password to unlock locally.</p>
+                </div>
+            </div>
+
+            <div class="space-y-1.5">
+                <label for="pwd-input" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Workbook Password</label>
+                <div class="relative">
+                    <input id="pwd-input" type="password" placeholder="Enter password..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none" />
+                    <button id="btn-toggle-pwd" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer" title="Show / Hide Password">
+                        <i data-lucide="eye" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <p id="pwd-error-msg" class="hidden text-xs font-semibold text-rose-600 pt-1"></p>
+                <div class="flex items-center gap-2 text-[11px] text-slate-500 pt-1">
+                    <span id="pwd-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="pwd-status-text">Warming up local decryption engine...</span>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button id="btn-pwd-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold transition cursor-pointer">
+                    Cancel
+                </button>
+                <button id="btn-pwd-submit" type="button" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-extrabold shadow-md transition cursor-pointer">
+                    <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
+                    <span id="btn-pwd-submit-label">Unlock &amp; Load</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- NON-BLOCKING TOAST CONTAINER                                          -->
+    <!-- ===================================================================== -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- CONVERTER ENGINE LOGIC                                                -->
+    <!-- ===================================================================== -->
+    <script>
+        // =========================================================================
+        // 1. TARGET OUTPUT FORMAT DEFINITIONS
+        // =========================================================================
+        const OUTPUT_FORMATS = [
+            {
+                id: 'xlsx',
+                ext: '.xlsx',
+                name: 'Excel Workbook (.xlsx)',
+                sub: 'Modern Excel 2007–2026 • Full Styles & Formulas',
+                badge: 'Lossless',
+                badgeCls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                icon: 'file-spreadsheet',
+                accentBg: 'bg-emerald-50 text-emerald-600',
+                activeRing: 'border-emerald-500 ring-2 ring-emerald-100 bg-emerald-50/35'
+            },
+            {
+                id: 'xls',
+                ext: '.xls',
+                name: 'Excel 97–2003 (.xls)',
+                sub: 'Legacy BIFF8 Binary Workbook',
+                badge: 'Legacy',
+                badgeCls: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+                icon: 'table',
+                accentBg: 'bg-indigo-50 text-indigo-600',
+                activeRing: 'border-indigo-500 ring-2 ring-indigo-100 bg-indigo-50/35'
+            },
+            {
+                id: 'xlsb',
+                ext: '.xlsb',
+                name: 'Excel Binary (.xlsb)',
+                sub: 'High-Speed Compact Binary Workbook',
+                badge: 'Fast Binary',
+                badgeCls: 'bg-violet-100 text-violet-800 border-violet-200',
+                icon: 'cpu',
+                accentBg: 'bg-violet-50 text-violet-600',
+                activeRing: 'border-violet-500 ring-2 ring-violet-100 bg-violet-50/35'
+            },
+            {
+                id: 'ods',
+                ext: '.ods',
+                name: 'OpenDocument (.ods)',
+                sub: 'LibreOffice / OpenOffice Calc',
+                badge: 'Open Standard',
+                badgeCls: 'bg-sky-100 text-sky-800 border-sky-200',
+                icon: 'file-text',
+                accentBg: 'bg-sky-50 text-sky-600',
+                activeRing: 'border-sky-500 ring-2 ring-sky-100 bg-sky-50/35'
+            },
+            {
+                id: 'html',
+                ext: '.html',
+                name: 'Styled Web Table (.html)',
+                sub: 'Standalone Formatted HTML with Colors, Borders & Logos',
+                badge: 'Visual Fidelity',
+                badgeCls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200',
+                icon: 'globe',
+                accentBg: 'bg-fuchsia-50 text-fuchsia-600',
+                activeRing: 'border-fuchsia-500 ring-2 ring-fuchsia-100 bg-fuchsia-50/35'
+            },
+            {
+                id: 'csv',
+                ext: '.csv',
+                name: 'Comma Separated (.csv)',
+                sub: 'UTF-8 Universal Text Data (Selected Sheet)',
+                badge: 'Text Data',
+                badgeCls: 'bg-amber-100 text-amber-800 border-amber-200',
+                icon: 'file-code',
+                accentBg: 'bg-amber-50 text-amber-600',
+                activeRing: 'border-amber-500 ring-2 ring-amber-100 bg-amber-50/35'
+            },
+            {
+                id: 'tsv',
+                ext: '.tsv',
+                name: 'Tab Separated (.tsv)',
+                sub: 'Tab-Delimited Text Data (Selected Sheet)',
+                badge: 'Tab Data',
+                badgeCls: 'bg-teal-100 text-teal-800 border-teal-200',
+                icon: 'align-justify',
+                accentBg: 'bg-teal-50 text-teal-600',
+                activeRing: 'border-teal-500 ring-2 ring-teal-100 bg-teal-50/35'
+            },
+            {
+                id: 'json',
+                ext: '.json',
+                name: 'JSON Data (.json)',
+                sub: 'Structured Key/Object Array (Selected Sheet)',
+                badge: 'Developer API',
+                badgeCls: 'bg-rose-100 text-rose-800 border-rose-200',
+                icon: 'braces',
+                accentBg: 'bg-rose-50 text-rose-600',
+                activeRing: 'border-rose-500 ring-2 ring-rose-100 bg-rose-50/35'
+            }
+        ];
+
+        const SINGLE_SHEET_FORMATS = ['html', 'csv', 'tsv', 'json'];
+
+        const TAB_ACCENTS = [
+            'bg-indigo-600 text-white shadow-xs',
+            'bg-emerald-600 text-white shadow-xs',
+            'bg-violet-600 text-white shadow-xs',
+            'bg-amber-600 text-white shadow-xs',
+            'bg-sky-600 text-white shadow-xs',
+            'bg-rose-600 text-white shadow-xs'
+        ];
+
+        const INDEXED_PALETTE_64 = [
+            '000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF',
+            '000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF',
+            '800000','008000','000080','808000','800080','008080','C0C0C0','808080',
+            '9999FF','993366','FFFFCC','CCFFFF','660066','FF8080','0066CC','CCCCFF',
+            '000080','FF00FF','FFFF00','00FFFF','800080','800000','008080','0000FF',
+            '00CCFF','CCFFFF','CCFFCC','FFFF99','99CCFF','FF99CC','CC99FF','FFCC99',
+            '3366FF','33CCCC','99CC00','FFCC00','FF9900','FF6600','666699','969696',
+            '003366','339966','003300','333300','993300','993366','333399','333333'
+        ];
+
+        // =========================================================================
+        // 2. APPLICATION STATE & DOM ELEMENTS
+        // =========================================================================
+        const state = {
+            originalRawBytes: null,     // Exact uploaded or decrypted bytes (for bit-exact pass-through)
+            styledXlsxBytes: null,      // Cached styled .xlsx bytes upgraded from legacy .xls via Pyodide
+            excelJsWorkbook: null,      // Cached ExcelJS workbook (built lazily when needed for Preview / .xlsx / .html)
+            xmlInspector: null,         // Cached JSZip OOXML style/border/theme inspector
+            imageMap: {},               // Cached embedded raster images
+            displayMap: {},             // SheetJS formatted display string lookup
+            sheetJsWorkbook: null,      // Fast initial SheetJS parse for sheet names & cross-format data
+            fileName: '',
+            fileSize: 0,
+            inputExt: 'xlsx',
+            isOleSource: false,
+            isZipSource: false,
+            wasDecrypted: false,
+            sheetNames: [],
+            targetSheet: '',
+            selectedFormat: 'xlsx',
+            pendingEncryptedBytes: null,
+            pendingEncryptedMeta: null,
+            // Read-Only Preview Modal State
+            previewOpen: false,
+            previewActiveSheet: '',
+            previewBounds: {},
+            previewSearchQuery: '',
+            previewShowFormulas: false,
+            previewZoomPercent: 100,
+            previewRowLimit: 2500,
+            previewSelectedCell: { r: 1, c: 1 }
+        };
+
+        const els = {
+            fileInput: document.getElementById('file-input'),
+            btnHeaderReplace: document.getElementById('btn-header-replace'),
+            btnHeaderClear: document.getElementById('btn-header-clear'),
+
+            uploadView: document.getElementById('upload-view'),
+            uploadDropzone: document.getElementById('upload-dropzone'),
+
+            converterView: document.getElementById('converter-view'),
+            fileNameLabel: document.getElementById('file-name-label'),
+            fileExtBadge: document.getElementById('file-ext-badge'),
+            fileUnlockedBadge: document.getElementById('file-unlocked-badge'),
+            fileSizeLabel: document.getElementById('file-size-label'),
+            fileSheetsCount: document.getElementById('file-sheets-count'),
+            fileCellsSummary: document.getElementById('file-cells-summary'),
+            sheetPillsList: document.getElementById('sheet-pills-list'),
+
+            btnCardPreview: document.getElementById('btn-card-preview'),
+            btnReplaceFile: document.getElementById('btn-replace-file'),
+            btnCardClear: document.getElementById('btn-card-clear'),
+            btnFooterClear: document.getElementById('btn-footer-clear'),
+            btnFooterPreview: document.getElementById('btn-footer-preview'),
+
+            fidelityBanner: document.getElementById('fidelity-banner'),
+            fidelityBannerTitle: document.getElementById('fidelity-banner-title'),
+            fidelityBannerDesc: document.getElementById('fidelity-banner-desc'),
+
+            formatCardsList: document.getElementById('format-cards-list'),
+            outputFilename: document.getElementById('output-filename'),
+            outputExtAddon: document.getElementById('output-ext-addon'),
+            singleSheetPickerWrap: document.getElementById('single-sheet-picker-wrap'),
+            sourceSheetSelect: document.getElementById('source-sheet-select'),
+            textFormulaOptions: document.getElementById('text-formula-options'),
+            formulaExportMode: document.getElementById('formula-export-mode'),
+            btnConvertDownload: document.getElementById('btn-convert-download'),
+            btnDownloadLabel: document.getElementById('btn-download-label'),
+
+            // Preview Modal Elements
+            previewModal: document.getElementById('preview-modal'),
+            previewModalDialog: document.getElementById('preview-modal-dialog'),
+            previewFilename: document.getElementById('preview-filename'),
+            previewExtBadge: document.getElementById('preview-ext-badge'),
+            previewSearchInput: document.getElementById('preview-search-input'),
+            btnPreviewClearSearch: document.getElementById('btn-preview-clear-search'),
+            btnPreviewFormulas: document.getElementById('btn-preview-formulas'),
+            btnPreviewZoomOut: document.getElementById('btn-preview-zoom-out'),
+            btnPreviewZoomReset: document.getElementById('btn-preview-zoom-reset'),
+            btnPreviewZoomIn: document.getElementById('btn-preview-zoom-in'),
+            btnPreviewZoomFit: document.getElementById('btn-preview-zoom-fit'),
+            btnPreviewConvert: document.getElementById('btn-preview-convert'),
+            btnPreviewConvertLabel: document.getElementById('btn-preview-convert-label'),
+            btnClosePreview: document.getElementById('btn-close-preview'),
+            previewCellRef: document.getElementById('preview-cell-ref'),
+            previewCellVal: document.getElementById('preview-cell-val'),
+            previewScrollCanvas: document.getElementById('preview-scroll-canvas'),
+            previewTable: document.getElementById('preview-table'),
+            previewThead: document.getElementById('preview-thead'),
+            previewTbody: document.getElementById('preview-tbody'),
+            previewPaginationBanner: document.getElementById('preview-pagination-banner'),
+            previewPaginationText: document.getElementById('preview-pagination-text'),
+            btnPreviewMoreRows: document.getElementById('btn-preview-more-rows'),
+            btnPreviewAllRows: document.getElementById('btn-preview-all-rows'),
+            previewSheetTabs: document.getElementById('preview-sheet-tabs'),
+            pstatGrid: document.getElementById('pstat-grid'),
+            pstatCells: document.getElementById('pstat-cells'),
+            pstatFormulas: document.getElementById('pstat-formulas'),
+            pstatMerges: document.getElementById('pstat-merges'),
+            pstatStyled: document.getElementById('pstat-styled'),
+
+            loadingOverlay: document.getElementById('loading-overlay'),
+            loadingTitle: document.getElementById('loading-title'),
+            loadingSubtitle: document.getElementById('loading-subtitle'),
+
+            passwordModal: document.getElementById('password-modal'),
+            pwdFileDesc: document.getElementById('pwd-file-desc'),
+            pwdInput: document.getElementById('pwd-input'),
+            btnTogglePwd: document.getElementById('btn-toggle-pwd'),
+            pwdErrorMsg: document.getElementById('pwd-error-msg'),
+            pwdStatusDot: document.getElementById('pwd-status-dot'),
+            pwdStatusText: document.getElementById('pwd-status-text'),
+            btnPwdCancel: document.getElementById('btn-pwd-cancel'),
+            btnPwdSubmit: document.getElementById('btn-pwd-submit'),
+            btnPwdSubmitLabel: document.getElementById('btn-pwd-submit-label'),
+
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        // =========================================================================
+        // 3. GENERAL HELPERS (Clear File, Formatting, Toast, Loading)
+        // =========================================================================
+        function escapeHtml(str) {
+            return String(str === null || str === undefined ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes || bytes <= 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB'];
+            const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+            return (bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1) + ' ' + units[idx];
+        }
+
+        function colIndexToLetter(col1Based) {
+            let n = col1Based;
+            let s = '';
+            while (n > 0) {
+                const m = (n - 1) % 26;
+                s = String.fromCharCode(65 + m) + s;
+                n = Math.floor((n - m) / 26);
+            }
+            return s || 'A';
+        }
+
+        function showLoading(title, subtitle) {
+            els.loadingTitle.textContent = title || 'Processing Workbook...';
+            els.loadingSubtitle.textContent = subtitle || 'Preserving styles, borders, merged cells, and formulas.';
+            els.loadingOverlay.classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            els.loadingOverlay.classList.add('hidden');
+        }
+
+        function showToast(message, type) {
+            const palette = {
+                success: 'bg-slate-900 text-white border-emerald-500/40',
+                error: 'bg-rose-950 text-white border-rose-500/50',
+                info: 'bg-indigo-950 text-white border-indigo-400/40'
+            };
+            const iconMap = {
+                success: 'check-circle-2',
+                error: 'alert-octagon',
+                info: 'sparkles'
+            };
+            const toast = document.createElement('div');
+            toast.className = 'pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-semibold transition-all duration-200 ' + (palette[type] || palette.info);
+            toast.innerHTML = '<i data-lucide="' + (iconMap[type] || 'info') + '" class="w-4 h-4 shrink-0 mt-0.5"></i><span class="leading-snug">' + escapeHtml(message) + '</span>';
+            els.toastContainer.appendChild(toast);
+            lucide.createIcons({ nodes: [toast] });
+            setTimeout(function () {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(6px)';
+                setTimeout(function () { toast.remove(); }, 220);
+            }, 4200);
+        }
+
+        // Completely clears all workbook state in memory, closes preview if open, and resets UI back to State A
+        function clearLoadedFile(silent) {
+            const prevName = state.fileName;
+
+            closePreviewModal();
+
+            state.originalRawBytes = null;
+            state.styledXlsxBytes = null;
+            state.excelJsWorkbook = null;
+            state.xmlInspector = null;
+            state.imageMap = {};
+            state.displayMap = {};
+            state.sheetJsWorkbook = null;
+            state.fileName = '';
+            state.fileSize = 0;
+            state.inputExt = 'xlsx';
+            state.isOleSource = false;
+            state.isZipSource = false;
+            state.wasDecrypted = false;
+            state.sheetNames = [];
+            state.targetSheet = '';
+            state.selectedFormat = 'xlsx';
+            state.pendingEncryptedBytes = null;
+            state.pendingEncryptedMeta = null;
+            state.previewActiveSheet = '';
+            state.previewBounds = {};
+            state.previewSearchQuery = '';
+            state.previewShowFormulas = false;
+            state.previewZoomPercent = 100;
+            state.previewRowLimit = 2500;
+
+            els.fileInput.value = '';
+            els.outputFilename.value = 'converted_workbook';
+            els.sheetPillsList.innerHTML = '';
+            els.sourceSheetSelect.innerHTML = '';
+            els.previewThead.innerHTML = '';
+            els.previewTbody.innerHTML = '';
+            els.previewSheetTabs.innerHTML = '';
+
+            els.converterView.classList.add('hidden');
+            els.btnHeaderReplace.classList.add('hidden');
+            els.btnHeaderReplace.classList.remove('inline-flex');
+            els.btnHeaderClear.classList.add('hidden');
+            els.btnHeaderClear.classList.remove('inline-flex');
+            els.uploadView.classList.remove('hidden');
+
+            if (!silent && prevName) {
+                showToast('Cleared "' + prevName + '" from memory.', 'info');
+            }
+        }
+
+        // =========================================================================
+        // 4. PYODIDE LAZY LOADER, PASSWORD DECRYPTOR & 24-BIT BIFF8 .XLS UPGRADE
+        // =========================================================================
+        let pyodideReadyPromise = null;
+        let pyodidePackagesLoaded = { msoffcrypto: false, xlsStyled: false };
+
+        function ensurePyodideScript() {
+            return new Promise(function (resolve, reject) {
+                if (window.loadPyodide) {
+                    resolve();
+                    return;
+                }
+                const existing = document.getElementById('pyodide-cdn-script');
+                if (existing) {
+                    existing.addEventListener('load', function () { resolve(); });
+                    existing.addEventListener('error', function () { reject(new Error('Failed to load Pyodide runtime from CDN.')); });
+                    return;
+                }
+                const s = document.createElement('script');
+                s.id = 'pyodide-cdn-script';
+                s.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';
+                s.onload = function () { resolve(); };
+                s.onerror = function () { reject(new Error('Failed to load Pyodide WebAssembly script.')); };
+                document.head.appendChild(s);
+            });
+        }
+
+        async function getPyodideInstance(statusCallback) {
+            if (!pyodideReadyPromise) {
+                pyodideReadyPromise = (async function () {
+                    if (statusCallback) statusCallback('Loading WebAssembly Python runtime...');
+                    await ensurePyodideScript();
+                    const py = await window.loadPyodide({
+                        indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/'
+                    });
+                    await py.loadPackage('micropip');
+                    return py;
+                })();
+            }
+            return pyodideReadyPromise;
+        }
+
+        async function warmUpDecryptionEngine() {
+            try {
+                els.pwdStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                els.pwdStatusText.textContent = 'Preparing in-browser msoffcrypto decryption engine...';
+                const py = await getPyodideInstance(function (msg) {
+                    els.pwdStatusText.textContent = msg;
+                });
+                if (!pyodidePackagesLoaded.msoffcrypto) {
+                    els.pwdStatusText.textContent = 'Installing msoffcrypto-tool in browser memory...';
+                    await py.runPythonAsync(`
+import micropip
+await micropip.install('msoffcrypto-tool')
+import msoffcrypto
+                    `);
+                    pyodidePackagesLoaded.msoffcrypto = true;
+                }
+                els.pwdStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                els.pwdStatusText.textContent = 'Local decryption engine ready.';
+            } catch (err) {
+                els.pwdStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                els.pwdStatusText.textContent = 'Fallback password engine active.';
+            }
+        }
+
+        async function decryptOfficeBytesWithPyodide(u8Bytes, password) {
+            const py = await getPyodideInstance();
+            if (!pyodidePackagesLoaded.msoffcrypto) {
+                await py.runPythonAsync(`
+import micropip
+await micropip.install('msoffcrypto-tool')
+import msoffcrypto
+                `);
+                pyodidePackagesLoaded.msoffcrypto = true;
+            }
+            py.globals.set('_enc_bytes', u8Bytes);
+            py.globals.set('_enc_pwd', password);
+            const resultProxy = await py.runPythonAsync(`
+import io, msoffcrypto
+buf_in = io.BytesIO(bytes(_enc_bytes.to_py()))
+office_file = msoffcrypto.OfficeFile(buf_in)
+office_file.load_key(password=_enc_pwd)
+buf_out = io.BytesIO()
+office_file.decrypt(buf_out)
+buf_out.getvalue()
+            `);
+            const outU8 = new Uint8Array(resultProxy.toJs({ create_proxies: false }));
+            if (resultProxy.destroy) resultProxy.destroy();
+            return outU8;
+        }
+
+        // True 24-bit BIFF8 .xls -> Styled .xlsx via xlrd==1.2.0 + XFEXT (0x087D) / THEME (0x0896) HLS Tint Parser + openpyxl
+        const PYTHON_XLS_TO_XLSX_SCRIPT = `
+import io, json, struct, colorsys
+import xlrd
+from xlrd.compdoc import CompDoc
+import xml.etree.ElementTree as ET
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Border, Side, Alignment
+from openpyxl.utils import get_column_letter
+
+STD_PALETTE = {
+    0: "000000", 1: "FFFFFF", 2: "FF0000", 3: "00FF00", 4: "0000FF", 5: "FFFF00", 6: "FF00FF", 7: "00FFFF",
+    8: "000000", 9: "FFFFFF", 10: "FF0000", 11: "00FF00", 12: "0000FF", 13: "FFFF00", 14: "FF00FF", 15: "00FFFF",
+    16: "800000", 17: "008000", 18: "000080", 19: "808000", 20: "800080", 21: "008080", 22: "C0C0C0", 23: "808080",
+    24: "9999FF", 25: "993366", 26: "FFFFCC", 27: "CCFFFF", 28: "660066", 29: "FF8080", 30: "0066CC", 31: "CCCCFF",
+    32: "000080", 33: "FF00FF", 34: "FFFF00", 35: "00FFFF", 36: "800080", 37: "800000", 38: "008080", 39: "0000FF",
+    40: "00CCFF", 41: "CCFFFF", 42: "CCFFCC", 43: "FFFF99", 44: "99CCFF", 45: "FF99CC", 46: "CC99FF", 47: "FFCC99",
+    48: "3366FF", 49: "33CCCC", 50: "99CC00", 51: "FFCC00", 52: "FF9900", 53: "FF6600", 54: "666699", 55: "969696",
+    56: "003366", 57: "339966", 58: "003300", 59: "333300", 60: "993300", 61: "993366", 62: "333399", 63: "333333",
+}
+
+DEFAULT_OFFICE_THEME = [
+    "FFFFFF", "000000", "EEECE1", "1F497D",
+    "4F81BD", "C0504D", "9BBB59", "8064A2", "4BACC6", "F79646",
+    "0000FF", "800080"
+]
+
+def apply_hls_tint(hex6, tint):
+    if not hex6 or len(hex6) != 6 or not tint:
+        return hex6
+    r = int(hex6[0:2], 16) / 255.0
+    g = int(hex6[2:4], 16) / 255.0
+    b = int(hex6[4:6], 16) / 255.0
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if tint < 0:
+        l = l * (1.0 + tint)
+    else:
+        l = l * (1.0 - tint) + tint
+    l = max(0.0, min(1.0, l))
+    nr, ng, nb = colorsys.hls_to_rgb(h, l, s)
+    return f"{int(round(nr*255)):02X}{int(round(ng*255)):02X}{int(round(nb*255)):02X}"
+
+def parse_biff8_xfext_and_theme(raw_bytes):
+    xfext_map = {}
+    theme_colors = list(DEFAULT_OFFICE_THEME)
+    try:
+        cd = CompDoc(raw_bytes)
+        wb_stream = cd.get_named_stream('Workbook') or cd.get_named_stream('Book')
+        if not wb_stream:
+            return xfext_map, theme_colors
+        pos = 0
+        n = len(wb_stream)
+        while pos + 4 <= n:
+            rec_id, rec_len = struct.unpack_from('<HH', wb_stream, pos)
+            rec_data = wb_stream[pos+4 : pos+4+rec_len]
+            pos += 4 + rec_len
+            if rec_id == 0x0896 and len(rec_data) > 20:
+                xml_start = rec_data.find(b'<')
+                if xml_start != -1:
+                    try:
+                        root = ET.fromstring(rec_data[xml_start:])
+                        tag_order = ['lt1','dk1','lt2','dk2','accent1','accent2','accent3','accent4','accent5','accent6','hlink','folHlink']
+                        parsed_th = {}
+                        for elem in root.iter():
+                            ln = elem.tag.split('}')[-1]
+                            if ln in tag_order:
+                                for child in elem:
+                                    cln = child.tag.split('}')[-1]
+                                    if cln == 'srgbClr' and child.attrib.get('val'):
+                                        parsed_th[ln] = child.attrib['val'].upper()[-6:]
+                                    elif cln == 'sysClr':
+                                        parsed_th[ln] = (child.attrib.get('lastClr') or '000000').upper()[-6:]
+                        if parsed_th:
+                            theme_colors = [
+                                parsed_th.get('lt1', 'FFFFFF'),
+                                parsed_th.get('dk1', '000000'),
+                                parsed_th.get('lt2', 'EEECE1'),
+                                parsed_th.get('dk2', '1F497D'),
+                                parsed_th.get('accent1', '4F81BD'),
+                                parsed_th.get('accent2', 'C0504D'),
+                                parsed_th.get('accent3', '9BBB59'),
+                                parsed_th.get('accent4', '8064A2'),
+                                parsed_th.get('accent5', '4BACC6'),
+                                parsed_th.get('accent6', 'F79646'),
+                                parsed_th.get('hlink', '0000FF'),
+                                parsed_th.get('folHlink', '800080'),
+                            ]
+                    except Exception:
+                        pass
+            elif rec_id == 0x087D and len(rec_data) >= 20:
+                ixfe, _, cexts = struct.unpack_from('<HHH', rec_data, 14)
+                p = 20
+                props = xfext_map.setdefault(ixfe, {})
+                for _ in range(cexts):
+                    if p + 4 > len(rec_data):
+                        break
+                    ext_type, cb = struct.unpack_from('<HH', rec_data, p)
+                    if cb < 4 or p + cb > len(rec_data):
+                        break
+                    ed = rec_data[p+4 : p+cb]
+                    p += cb
+                    if ext_type in (4, 5, 7, 8, 9, 10, 11, 13) and len(ed) >= 8:
+                        xclr_type, n_tint_shade = struct.unpack_from('<Hh', ed, 0)
+                        clr_data = ed[4:8]
+                        tint_val = n_tint_shade / 32767.0 if n_tint_shade != 0 else 0.0
+                        hex_res = None
+                        if xclr_type == 2:
+                            r_c, g_c, b_c, _ = struct.unpack_from('<BBBB', clr_data, 0)
+                            hex_res = apply_hls_tint(f"{r_c:02X}{g_c:02X}{b_c:02X}", tint_val)
+                        elif xclr_type == 3:
+                            th_idx = struct.unpack_from('<I', clr_data, 0)[0]
+                            if 0 <= th_idx < len(theme_colors):
+                                hex_res = apply_hls_tint(theme_colors[th_idx], tint_val)
+                        if hex_res:
+                            props[ext_type] = hex_res
+    except Exception:
+        pass
+    return xfext_map, theme_colors
+
+def convert_xls_to_styled_xlsx(xls_bytes, formula_json_str):
+    formula_map_all = json.loads(formula_json_str) if formula_json_str else {}
+    xfext_map, _ = parse_biff8_xfext_and_theme(xls_bytes)
+
+    try:
+        book = xlrd.open_workbook(file_contents=xls_bytes, formatting_info=True)
+        has_fmt = True
+    except Exception:
+        book = xlrd.open_workbook(file_contents=xls_bytes, formatting_info=False)
+        has_fmt = False
+
+    wb = Workbook()
+    wb.remove(wb.active)
+
+    def idx_to_hex(color_idx, default=None):
+        if color_idx is None or color_idx in (64, 65, 32767):
+            return default
+        rgb = book.colour_map.get(color_idx) if hasattr(book, 'colour_map') else None
+        if rgb:
+            return f"{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+        return STD_PALETTE.get(color_idx, default)
+
+    border_style_map = {
+        0: None, 1: 'thin', 2: 'medium', 3: 'dashed', 4: 'dotted',
+        5: 'thick', 6: 'double', 7: 'hair', 8: 'mediumDashed',
+        9: 'dashDot', 10: 'mediumDashDot', 11: 'dashDotDot',
+        12: 'mediumDashDotDot', 13: 'slantDashDot'
+    }
+    halign_map = {0: None, 1: 'left', 2: 'center', 3: 'right', 4: 'fill', 5: 'justify', 6: 'centerContinuous', 7: 'distributed'}
+    valign_map = {0: 'top', 1: 'center', 2: 'bottom', 3: 'justify', 4: 'distributed'}
+
+    for s_idx in range(book.nsheets):
+        sh = book.sheet_by_index(s_idx)
+        title = sh.name[:31] if sh.name else f"Sheet{s_idx+1}"
+        ws = wb.create_sheet(title=title)
+        sh_fmap = formula_map_all.get(sh.name, {})
+
+        merged_ranges = list(sh.merged_cells) if (has_fmt and hasattr(sh, 'merged_cells')) else []
+        slave_coords = set()
+
+        for (rlo, rhi, clo, chi) in merged_ranges:
+            ws.merge_cells(start_row=rlo+1, start_column=clo+1, end_row=rhi, end_column=chi)
+            for mr in range(rlo+1, rhi+1):
+                for mc in range(clo+1, chi+1):
+                    if not (mr == rlo+1 and mc == clo+1):
+                        slave_coords.add((mr, mc))
+
+        if has_fmt and hasattr(sh, 'colinfo_map'):
+            for c_idx, colinfo in sh.colinfo_map.items():
+                if colinfo and colinfo.width:
+                    ws.column_dimensions[get_column_letter(c_idx + 1)].width = max(round(colinfo.width / 256.0, 2), 3.0)
+
+        if has_fmt and hasattr(sh, 'rowinfo_map'):
+            for r_idx, rowinfo in sh.rowinfo_map.items():
+                if rowinfo and rowinfo.height:
+                    ws.row_dimensions[r_idx + 1].height = round(rowinfo.height / 20.0, 2)
+
+        row_lens_max = max([sh.row_len(r) for r in range(sh.nrows)], default=0)
+        rowinfo_max = (max(sh.rowinfo_map.keys()) + 1) if (has_fmt and hasattr(sh, 'rowinfo_map') and sh.rowinfo_map) else 0
+        f_max_r, f_max_c = 0, 0
+        for rc_k in sh_fmap.keys():
+            pts = rc_k.split(',')
+            if len(pts) == 2:
+                f_max_r = max(f_max_r, int(pts[0]) + 1)
+                f_max_c = max(f_max_c, int(pts[1]) + 1)
+
+        max_r = max([sh.nrows, rowinfo_max, f_max_r] + [rhi for (_, rhi, _, _) in merged_ranges])
+        max_c = max([sh.ncols, row_lens_max, f_max_c] + [chi for (_, _, _, chi) in merged_ranges])
+
+        xf_style_cache = {}
+
+        def get_openpyxl_styles(xf_idx):
+            if xf_idx in xf_style_cache:
+                return xf_style_cache[xf_idx]
+            xf = book.xf_list[xf_idx]
+            ext_p = xfext_map.get(xf_idx, {})
+
+            f = book.font_list[xf.font_index]
+            f_hex = ext_p.get(13) or idx_to_hex(f.colour_index, default=None)
+            o_font = Font(
+                name=f.name or 'Calibri',
+                size=round(f.height / 20.0, 1) if f.height else 11,
+                bold=bool(f.bold or getattr(f, 'weight', 400) >= 700),
+                italic=bool(f.italic),
+                underline='single' if f.underlined else None,
+                color=('FF' + f_hex) if f_hex else None
+            )
+
+            o_fill = None
+            bg_pat = xf.background.fill_pattern
+            if bg_pat == 1:
+                fill_hex = ext_p.get(4) or idx_to_hex(xf.background.pattern_colour_index)
+                if fill_hex:
+                    o_fill = PatternFill(fill_type='solid', start_color='FF'+fill_hex, end_color='FF'+fill_hex)
+            elif bg_pat > 1:
+                fill_hex = ext_p.get(4) or idx_to_hex(xf.background.pattern_colour_index) or ext_p.get(5) or idx_to_hex(xf.background.background_colour_index)
+                if fill_hex:
+                    o_fill = PatternFill(fill_type='solid', start_color='FF'+fill_hex, end_color='FF'+fill_hex)
+
+            b = xf.border
+            def mk_side(line_st, col_i, ext_key):
+                st = border_style_map.get(line_st)
+                if not st:
+                    return Side(style=None)
+                b_hex = ext_p.get(ext_key) or idx_to_hex(col_i, default='000000')
+                return Side(style=st, color='FF'+b_hex)
+
+            o_border = Border(
+                top=mk_side(b.top_line_style, b.top_colour_index, 7),
+                bottom=mk_side(b.bottom_line_style, b.bottom_colour_index, 8),
+                left=mk_side(b.left_line_style, b.left_colour_index, 9),
+                right=mk_side(b.right_line_style, b.right_colour_index, 10)
+            )
+
+            al = xf.alignment
+            o_align = Alignment(
+                horizontal=halign_map.get(al.hor_align, None),
+                vertical=valign_map.get(al.vert_align, 'center'),
+                wrap_text=bool(al.text_wrapped),
+                indent=int(getattr(al, 'indent_level', 0) or 0)
+            )
+
+            fmt_obj = book.format_map.get(xf.format_key)
+            num_fmt = fmt_obj.format_str if (fmt_obj and fmt_obj.format_str) else None
+
+            res = (o_font, o_fill, o_border, o_align, num_fmt)
+            xf_style_cache[xf_idx] = res
+            return res
+
+        for r in range(max_r):
+            r_len = sh.row_len(r) if r < sh.nrows else 0
+            for c in range(max_c):
+                r1, c1 = r + 1, c + 1
+                is_slave = (r1, c1) in slave_coords
+                has_cell = (r < sh.nrows and c < r_len)
+                f_str = sh_fmap.get(f"{r},{c}")
+
+                val = None
+                ctype = xlrd.XL_CELL_EMPTY
+                if has_cell:
+                    ctype = sh.cell_type(r, c)
+                    raw_v = sh.cell_value(r, c)
+                    if ctype == xlrd.XL_CELL_DATE:
+                        try:
+                            val = xlrd.xldate_as_datetime(raw_v, book.datemode)
+                        except Exception:
+                            val = raw_v
+                    elif ctype == xlrd.XL_CELL_BOOLEAN:
+                        val = bool(raw_v)
+                    elif ctype != xlrd.XL_CELL_EMPTY:
+                        val = raw_v
+
+                xf_idx = None
+                if has_fmt and has_cell:
+                    try:
+                        xf_idx = sh.cell_xf_index(r, c)
+                    except Exception:
+                        xf_idx = None
+
+                if val is None and not f_str and xf_idx is None and not is_slave:
+                    continue
+
+                cell_obj = ws.cell(row=r1, column=c1)
+                if not is_slave:
+                    if f_str:
+                        cell_obj.value = "=" + f_str if not f_str.startswith("=") else f_str
+                    elif val is not None:
+                        cell_obj.value = val
+
+                if has_fmt and xf_idx is not None and xf_idx < len(book.xf_list):
+                    o_font, o_fill, o_border, o_align, num_fmt = get_openpyxl_styles(xf_idx)
+                    cell_obj.font = o_font
+                    if o_fill:
+                        cell_obj.fill = o_fill
+                    cell_obj.border = o_border
+                    cell_obj.alignment = o_align
+                    if num_fmt and num_fmt != 'General':
+                        cell_obj.number_format = num_fmt
+
+    out_io = io.BytesIO()
+    wb.save(out_io)
+    return out_io.getvalue()
+`;
+
+        async function convertLegacyXlsToStyledXlsx(xlsU8, sheetJsWb) {
+            if (state.styledXlsxBytes) return state.styledXlsxBytes;
+
+            showLoading('Upgrading Legacy .XLS Styling...', 'Extracting 24-bit BIFF8 colors, perimeter borders, merged headers & formulas...');
+            const py = await getPyodideInstance(function (msg) {
+                showLoading('Starting Styled Conversion Engine...', msg);
+            });
+            if (!pyodidePackagesLoaded.xlsStyled) {
+                showLoading('Loading Spreadsheet Style Libraries...', 'Installing xlrd 1.2.0 and openpyxl in browser memory...');
+                await py.runPythonAsync(`
+import micropip
+await micropip.install(['xlrd==1.2.0', 'openpyxl'])
+                `);
+                await py.runPythonAsync(PYTHON_XLS_TO_XLSX_SCRIPT);
+                pyodidePackagesLoaded.xlsStyled = true;
+            }
+
+            const formulaBridge = {};
+            if (sheetJsWb && Array.isArray(sheetJsWb.SheetNames)) {
+                sheetJsWb.SheetNames.forEach(function (sName) {
+                    const sh = sheetJsWb.Sheets[sName];
+                    if (!sh) return;
+                    const fmap = {};
+                    Object.keys(sh).forEach(function (k) {
+                        if (k.charAt(0) === '!') return;
+                        const cell = sh[k];
+                        if (cell && cell.f) {
+                            const dec = XLSX.utils.decode_cell(k);
+                            fmap[dec.r + ',' + dec.c] = cell.f;
+                        }
+                    });
+                    formulaBridge[sName] = fmap;
+                });
+            }
+
+            py.globals.set('_xls_raw_u8', xlsU8);
+            py.globals.set('_xls_formulas_json', JSON.stringify(formulaBridge));
+            const proxy = await py.runPythonAsync(`convert_xls_to_styled_xlsx(bytes(_xls_raw_u8.to_py()), _xls_formulas_json)`);
+            const xlsxU8 = new Uint8Array(proxy.toJs({ create_proxies: false }));
+            if (proxy.destroy) proxy.destroy();
+
+            state.styledXlsxBytes = xlsxU8;
+            return xlsxU8;
+        }
+
+        // =========================================================================
+        // 5. JSZIP OOXML THEME, STYLE, PERIMETER BORDER & IMAGE INSPECTOR (FOR .HTML)
+        // =========================================================================
+        function applyHlsTintJs(hex6, tint) {
+            if (!hex6 || hex6.length !== 6) return hex6;
+            const t = Number(tint || 0);
+            if (!t) return hex6;
+            let r = parseInt(hex6.slice(0, 2), 16) / 255;
+            let g = parseInt(hex6.slice(2, 4), 16) / 255;
+            let b = parseInt(hex6.slice(4, 6), 16) / 255;
+
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            let h = 0, s = 0, l = (max + min) / 2;
+            if (max !== min) {
+                const d = max - min;
+                s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+                switch (max) {
+                    case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+                    case g: h = (b - r) / d + 2; break;
+                    case b: h = (r - g) / d + 4; break;
+                }
+                h /= 6;
+            }
+            if (t < 0) l = l * (1 + t);
+            else l = l * (1 - t) + t;
+            l = Math.max(0, Math.min(1, l));
+
+            let nr, ng, nb;
+            if (s === 0) {
+                nr = ng = nb = l;
+            } else {
+                const hue2rgb = function (p, q, tv) {
+                    if (tv < 0) tv += 1;
+                    if (tv > 1) tv -= 1;
+                    if (tv < 1 / 6) return p + (q - p) * 6 * tv;
+                    if (tv < 1 / 2) return q;
+                    if (tv < 2 / 3) return p + (q - p) * (2 / 3 - tv) * 6;
+                    return p;
+                };
+                const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+                const p = 2 * l - q;
+                nr = hue2rgb(p, q, h + 1 / 3);
+                ng = hue2rgb(p, q, h);
+                nb = hue2rgb(p, q, h - 1 / 3);
+            }
+            const toHex = function (v) { return Math.round(v * 255).toString(16).padStart(2, '0').toUpperCase(); };
+            return toHex(nr) + toHex(ng) + toHex(nb);
+        }
+
+        async function inspectXlsxXmlStyles(xlsxU8) {
+            try {
+                const zip = await JSZip.loadAsync(xlsxU8);
+                const parser = new DOMParser();
+
+                const themeColors = ['FFFFFF', '000000', 'EEECE1', '1F497D', '4F81BD', 'C0504D', '9BBB59', '8064A2', '4BACC6', 'F79646', '0000FF', '800080'];
+                const themeFile = zip.file('xl/theme/theme1.xml');
+                if (themeFile) {
+                    const thDoc = parser.parseFromString(await themeFile.async('string'), 'application/xml');
+                    const slots = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+                    slots.forEach(function (slotName, idx) {
+                        const node = thDoc.getElementsByTagNameNS('*', slotName)[0];
+                        if (node) {
+                            const srgb = node.getElementsByTagNameNS('*', 'srgbClr')[0];
+                            const sys = node.getElementsByTagNameNS('*', 'sysClr')[0];
+                            if (srgb && srgb.getAttribute('val')) {
+                                themeColors[idx] = srgb.getAttribute('val').toUpperCase().slice(-6);
+                            } else if (sys) {
+                                themeColors[idx] = (sys.getAttribute('lastClr') || '000000').toUpperCase().slice(-6);
+                            }
+                        }
+                    });
+                }
+
+                function resolveXmlColorNode(clrNode) {
+                    if (!clrNode) return null;
+                    const rgbAttr = clrNode.getAttribute('rgb');
+                    const themeAttr = clrNode.getAttribute('theme');
+                    const indexedAttr = clrNode.getAttribute('indexed');
+                    const tintAttr = clrNode.getAttribute('tint');
+
+                    let hex6 = null;
+                    if (rgbAttr) {
+                        hex6 = rgbAttr.toUpperCase().slice(-6);
+                    } else if (themeAttr !== null && themeAttr !== '') {
+                        const tIdx = parseInt(themeAttr, 10);
+                        if (tIdx >= 0 && tIdx < themeColors.length) hex6 = themeColors[tIdx];
+                    } else if (indexedAttr !== null && indexedAttr !== '') {
+                        const iIdx = parseInt(indexedAttr, 10);
+                        if (iIdx >= 0 && iIdx < INDEXED_PALETTE_64.length) hex6 = INDEXED_PALETTE_64[iIdx];
+                    }
+                    if (hex6 && tintAttr) {
+                        hex6 = applyHlsTintJs(hex6, parseFloat(tintAttr));
+                    }
+                    return hex6 ? ('#' + hex6) : null;
+                }
+
+                const stylesFile = zip.file('xl/styles.xml');
+                if (!stylesFile) return null;
+                const stDoc = parser.parseFromString(await stylesFile.async('string'), 'application/xml');
+
+                const numFmtsMap = {};
+                const nfNodes = stDoc.getElementsByTagNameNS('*', 'numFmt');
+                for (let i = 0; i < nfNodes.length; i++) {
+                    const id = nfNodes[i].getAttribute('numFmtId');
+                    if (id) numFmtsMap[id] = nfNodes[i].getAttribute('formatCode') || '';
+                }
+
+                const fonts = [];
+                const fontsRoot = stDoc.getElementsByTagNameNS('*', 'fonts')[0];
+                if (fontsRoot) {
+                    const fNodes = fontsRoot.getElementsByTagNameNS('*', 'font');
+                    for (let i = 0; i < fNodes.length; i++) {
+                        const fn = fNodes[i];
+                        const bNode = fn.getElementsByTagNameNS('*', 'b')[0];
+                        const iNode = fn.getElementsByTagNameNS('*', 'i')[0];
+                        const uNode = fn.getElementsByTagNameNS('*', 'u')[0];
+                        const szNode = fn.getElementsByTagNameNS('*', 'sz')[0];
+                        fonts.push({
+                            bold: Boolean(bNode && bNode.getAttribute('val') !== '0'),
+                            italic: Boolean(iNode && iNode.getAttribute('val') !== '0'),
+                            underline: Boolean(uNode && uNode.getAttribute('val') !== 'none'),
+                            size: szNode ? parseFloat(szNode.getAttribute('val') || '11') : 11,
+                            color: resolveXmlColorNode(fn.getElementsByTagNameNS('*', 'color')[0])
+                        });
+                    }
+                }
+
+                const fills = [];
+                const fillsRoot = stDoc.getElementsByTagNameNS('*', 'fills')[0];
+                if (fillsRoot) {
+                    const flNodes = fillsRoot.getElementsByTagNameNS('*', 'fill');
+                    for (let i = 0; i < flNodes.length; i++) {
+                        const pf = flNodes[i].getElementsByTagNameNS('*', 'patternFill')[0];
+                        let bgHex = null;
+                        if (pf) {
+                            const pType = pf.getAttribute('patternType') || 'none';
+                            if (pType !== 'none' && pType !== 'gray125' && pType !== 'gray0625') {
+                                bgHex = resolveXmlColorNode(pf.getElementsByTagNameNS('*', 'fgColor')[0]) ||
+                                        resolveXmlColorNode(pf.getElementsByTagNameNS('*', 'bgColor')[0]);
+                            }
+                        }
+                        fills.push({ bg: bgHex });
+                    }
+                }
+
+                const borders = [];
+                const bordersRoot = stDoc.getElementsByTagNameNS('*', 'borders')[0];
+                if (bordersRoot) {
+                    const bNodes = bordersRoot.getElementsByTagNameNS('*', 'border');
+                    for (let i = 0; i < bNodes.length; i++) {
+                        const bn = bNodes[i];
+                        const parseEdge = function (tag) {
+                            const en = bn.getElementsByTagNameNS('*', tag)[0];
+                            if (!en) return null;
+                            const st = en.getAttribute('style');
+                            if (!st || st === 'none') return null;
+                            return { style: st, color: resolveXmlColorNode(en.getElementsByTagNameNS('*', 'color')[0]) || '#000000' };
+                        };
+                        borders.push({
+                            top: parseEdge('top'),
+                            bottom: parseEdge('bottom'),
+                            left: parseEdge('left'),
+                            right: parseEdge('right')
+                        });
+                    }
+                }
+
+                const cellXfs = [];
+                const cellXfsRoot = stDoc.getElementsByTagNameNS('*', 'cellXfs')[0];
+                if (cellXfsRoot) {
+                    const xfNodes = cellXfsRoot.getElementsByTagNameNS('*', 'xf');
+                    for (let i = 0; i < xfNodes.length; i++) {
+                        const xn = xfNodes[i];
+                        const alNode = xn.getElementsByTagNameNS('*', 'alignment')[0];
+                        cellXfs.push({
+                            font: fonts[parseInt(xn.getAttribute('fontId') || '0', 10)] || null,
+                            fill: fills[parseInt(xn.getAttribute('fillId') || '0', 10)] || null,
+                            border: borders[parseInt(xn.getAttribute('borderId') || '0', 10)] || null,
+                            numFmt: numFmtsMap[xn.getAttribute('numFmtId') || '0'] || null,
+                            alignment: alNode ? {
+                                horizontal: alNode.getAttribute('horizontal') || null,
+                                vertical: alNode.getAttribute('vertical') || null,
+                                wrapText: alNode.getAttribute('wrapText') === '1' || alNode.getAttribute('wrapText') === 'true',
+                                indent: parseInt(alNode.getAttribute('indent') || '0', 10)
+                            } : null
+                        });
+                    }
+                }
+
+                const wbFile = zip.file('xl/workbook.xml');
+                const relsFile = zip.file('xl/_rels/workbook.xml.rels');
+                const sheetsData = {};
+                if (wbFile && relsFile) {
+                    const wbDoc = parser.parseFromString(await wbFile.async('string'), 'application/xml');
+                    const relDoc = parser.parseFromString(await relsFile.async('string'), 'application/xml');
+                    const relMap = {};
+                    const relNodes = relDoc.getElementsByTagNameNS('*', 'Relationship');
+                    for (let i = 0; i < relNodes.length; i++) {
+                        relMap[relNodes[i].getAttribute('Id')] = relNodes[i].getAttribute('Target');
+                    }
+
+                    const shNodes = wbDoc.getElementsByTagNameNS('*', 'sheet');
+                    for (let i = 0; i < shNodes.length; i++) {
+                        const shName = shNodes[i].getAttribute('name');
+                        const rId = shNodes[i].getAttribute('r:id') || shNodes[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+                        let target = relMap[rId] || ('worksheets/sheet' + (i + 1) + '.xml');
+                        if (target.startsWith('/')) target = target.slice(1);
+                        else if (!target.startsWith('xl/')) target = 'xl/' + target;
+
+                        const shZipFile = zip.file(target);
+                        if (!shZipFile) continue;
+                        const shDoc = parser.parseFromString(await shZipFile.async('string'), 'application/xml');
+
+                        const cellStyleIdx = {};
+                        const rowStyleIdx = {};
+                        const colStyles = [];
+                        const xmlMerges = [];
+                        let xmlMaxRow = 0, xmlMaxCol = 0;
+
+                        const dimNode = shDoc.getElementsByTagNameNS('*', 'dimension')[0];
+                        if (dimNode && dimNode.getAttribute('ref')) {
+                            try {
+                                const dr = XLSX.utils.decode_range(dimNode.getAttribute('ref'));
+                                xmlMaxRow = Math.max(xmlMaxRow, dr.e.r + 1);
+                                xmlMaxCol = Math.max(xmlMaxCol, dr.e.c + 1);
+                            } catch (e) {}
+                        }
+
+                        const mNodes = shDoc.getElementsByTagNameNS('*', 'mergeCell');
+                        for (let m = 0; m < mNodes.length; m++) {
+                            const mRef = mNodes[m].getAttribute('ref');
+                            if (mRef) {
+                                xmlMerges.push(mRef);
+                                try {
+                                    const mr = XLSX.utils.decode_range(mRef);
+                                    xmlMaxRow = Math.max(xmlMaxRow, mr.e.r + 1);
+                                    xmlMaxCol = Math.max(xmlMaxCol, mr.e.c + 1);
+                                } catch (e) {}
+                            }
+                        }
+
+                        const colNodes = shDoc.getElementsByTagNameNS('*', 'col');
+                        for (let k = 0; k < colNodes.length; k++) {
+                            const cn = colNodes[k];
+                            const sAttr = cn.getAttribute('style');
+                            if (sAttr !== null && sAttr !== '') {
+                                colStyles.push({
+                                    min: parseInt(cn.getAttribute('min') || '1', 10),
+                                    max: parseInt(cn.getAttribute('max') || '1', 10),
+                                    s: parseInt(sAttr, 10)
+                                });
+                            }
+                        }
+
+                        const rowNodes = shDoc.getElementsByTagNameNS('*', 'row');
+                        for (let rIdx = 0; rIdx < rowNodes.length; rIdx++) {
+                            const rn = rowNodes[rIdx];
+                            const rNum = parseInt(rn.getAttribute('r') || String(rIdx + 1), 10);
+                            if (rNum > xmlMaxRow) xmlMaxRow = rNum;
+                            if (rn.getAttribute('customFormat') === '1' && rn.getAttribute('s') !== null) {
+                                rowStyleIdx[rNum] = parseInt(rn.getAttribute('s'), 10);
+                            }
+                            const cNodes = rn.getElementsByTagNameNS('*', 'c');
+                            for (let cIdx = 0; cIdx < cNodes.length; cIdx++) {
+                                const cEl = cNodes[cIdx];
+                                const ref = cEl.getAttribute('r');
+                                const sAttr = cEl.getAttribute('s');
+                                if (ref) {
+                                    try {
+                                        const dec = XLSX.utils.decode_cell(ref);
+                                        const r1 = dec.r + 1, c1 = dec.c + 1;
+                                        if (r1 > xmlMaxRow) xmlMaxRow = r1;
+                                        if (c1 > xmlMaxCol) xmlMaxCol = c1;
+                                        if (sAttr !== null && sAttr !== '') {
+                                            cellStyleIdx[r1 + ',' + c1] = parseInt(sAttr, 10);
+                                        }
+                                    } catch (e) {}
+                                }
+                            }
+                        }
+
+                        sheetsData[shName] = {
+                            cellStyleIdx: cellStyleIdx,
+                            rowStyleIdx: rowStyleIdx,
+                            colStyles: colStyles,
+                            xmlMerges: xmlMerges,
+                            xmlMaxRow: xmlMaxRow,
+                            xmlMaxCol: xmlMaxCol
+                        };
+                    }
+                }
+
+                return {
+                    themeColors: themeColors,
+                    sheets: sheetsData,
+                    getXf: function (sheetName, r1, c1) {
+                        const sd = sheetsData[sheetName];
+                        if (!sd) return null;
+                        let sIdx = sd.cellStyleIdx[r1 + ',' + c1];
+                        if (sIdx === undefined) sIdx = sd.rowStyleIdx[r1];
+                        if (sIdx === undefined) {
+                            for (let i = 0; i < sd.colStyles.length; i++) {
+                                const cs = sd.colStyles[i];
+                                if (c1 >= cs.min && c1 <= cs.max) { sIdx = cs.s; break; }
+                            }
+                        }
+                        return (sIdx !== undefined && cellXfs[sIdx]) ? cellXfs[sIdx] : null;
+                    }
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function extractEmbeddedImages(excelJsWb) {
+            const imgMap = {};
+            if (!excelJsWb) return imgMap;
+            try {
+                const mediaList = (excelJsWb.model && Array.isArray(excelJsWb.model.media)) ? excelJsWb.model.media : [];
+                excelJsWb.eachSheet(function (ws) {
+                    const shImgs = {};
+                    const rawImgs = typeof ws.getImages === 'function' ? ws.getImages() : [];
+                    rawImgs.forEach(function (imgRef) {
+                        const media = mediaList.find(function (m) { return String(m.index) === String(imgRef.imageId); }) ||
+                            (excelJsWb.getImage ? excelJsWb.getImage(imgRef.imageId) : null);
+                        if (!media || !media.buffer) return;
+                        const ext = (media.extension || 'png').toLowerCase();
+                        if (ext === 'emf' || ext === 'wmf') return;
+                        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : (ext === 'gif' ? 'image/gif' : 'image/png');
+
+                        const u8 = media.buffer instanceof Uint8Array ? media.buffer : new Uint8Array(media.buffer);
+                        let bin = '';
+                        for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+                        const dataUrl = 'data:' + mime + ';base64,' + btoa(bin);
+
+                        const tl = (imgRef.range && imgRef.range.tl) ? imgRef.range.tl : { nativeRow: 0, nativeCol: 0 };
+                        const br = (imgRef.range && imgRef.range.br) ? imgRef.range.br : null;
+                        const r1 = Math.floor(tl.nativeRow !== undefined ? tl.nativeRow : (tl.row || 0)) + 1;
+                        const c1 = Math.floor(tl.nativeCol !== undefined ? tl.nativeCol : (tl.col || 0)) + 1;
+                        const endR1 = br ? (Math.floor(br.nativeRow !== undefined ? br.nativeRow : (br.row || r1 - 1)) + 1) : r1;
+                        const endC1 = br ? (Math.floor(br.nativeCol !== undefined ? br.nativeCol : (br.col || c1 - 1)) + 1) : c1;
+
+                        let estH = 44;
+                        if (imgRef.range && imgRef.range.ext && imgRef.range.ext.height) {
+                            estH = Math.max(26, Math.min(110, Math.round(imgRef.range.ext.height)));
+                        }
+                        const key = r1 + ',' + c1;
+                        if (!shImgs[key]) shImgs[key] = [];
+                        shImgs[key].push({ dataUrl: dataUrl, height: estH, endRow: endR1, endCol: endC1 });
+                    });
+                    imgMap[ws.name] = shImgs;
+                });
+            } catch (e) {}
+            return imgMap;
+        }
+
+        function buildSheetJsDisplayMap(sheetJsWb) {
+            const dMap = {};
+            if (!sheetJsWb || !Array.isArray(sheetJsWb.SheetNames)) return dMap;
+            sheetJsWb.SheetNames.forEach(function (sName) {
+                const sh = sheetJsWb.Sheets[sName];
+                if (!sh) return;
+                const sm = {};
+                Object.keys(sh).forEach(function (k) {
+                    if (k.charAt(0) === '!') return;
+                    const c = sh[k];
+                    if (!c) return;
+                    const dec = XLSX.utils.decode_cell(k);
+                    sm[(dec.r + 1) + ',' + (dec.c + 1)] = {
+                        w: c.w !== undefined ? String(c.w) : null,
+                        f: c.f !== undefined ? String(c.f) : null,
+                        v: c.v
+                    };
+                });
+                dMap[sName] = sm;
+            });
+            return dMap;
+        }
+
+        // Lazily ensures ExcelJS + OOXML Inspector are ready when exporting to .xlsx or styled .html
+        async function ensureStyledExcelJsModel() {
+            if (state.excelJsWorkbook) return state.excelJsWorkbook;
+
+            let xlsxBuffer = null;
+            if (state.isZipSource && (state.inputExt === 'xlsx' || state.inputExt === 'xlsm')) {
+                xlsxBuffer = state.originalRawBytes;
+            } else if (state.isOleSource || state.inputExt === 'xls') {
+                xlsxBuffer = await convertLegacyXlsToStyledXlsx(state.originalRawBytes, state.sheetJsWorkbook);
+            } else {
+                const tmpOut = XLSX.write(state.sheetJsWorkbook, { bookType: 'xlsx', type: 'array' });
+                xlsxBuffer = new Uint8Array(tmpOut);
+            }
+
+            showLoading('Inspecting Styles & Media...', 'Reading OOXML theme colors, borders, merges, and embedded logos...');
+            const ejWb = new ExcelJS.Workbook();
+            await ejWb.xlsx.load(xlsxBuffer.buffer.slice(xlsxBuffer.byteOffset, xlsxBuffer.byteOffset + xlsxBuffer.byteLength));
+            state.excelJsWorkbook = ejWb;
+            state.xmlInspector = await inspectXlsxXmlStyles(xlsxBuffer);
+            state.imageMap = extractEmbeddedImages(ejWb);
+            return ejWb;
+        }
+
+        // =========================================================================
+        // 6. FILE INGESTION & PASSWORD UNLOCK WORKFLOW
+        // =========================================================================
+        function detectBinarySignature(u8) {
+            const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4B && u8[2] === 0x03 && u8[3] === 0x04;
+            const isOle = u8.length >= 8 && u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0;
+            return { isZip: isZip, isOle: isOle };
+        }
+
+        function isEncryptedOleContainer(u8) {
+            try {
+                if (window.CFB && typeof window.CFB.read === 'function') {
+                    const cfb = window.CFB.read(u8, { type: 'array' });
+                    const paths = (cfb.FullPaths || []).map(function (p) { return p.toLowerCase(); });
+                    if (paths.some(function (p) { return p.indexOf('encryptedpackage') !== -1 || p.indexOf('encryptioninfo') !== -1; })) {
+                        return true;
+                    }
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        async function handleIncomingFile(file) {
+            if (!file) return;
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            showLoading('Reading "' + file.name + '"...', 'Inspecting file container and worksheet structure...');
+
+            try {
+                const buf = await file.arrayBuffer();
+                const u8 = new Uint8Array(buf);
+                const sig = detectBinarySignature(u8);
+
+                if (sig.isOle && isEncryptedOleContainer(u8)) {
+                    hideLoading();
+                    openPasswordModal(u8, { name: file.name, size: file.size, ext: ext || 'xlsx' });
+                    return;
+                }
+
+                let parsedSheetJs = null;
+                try {
+                    if (sig.isZip || sig.isOle || ['xlsx', 'xls', 'xlsb', 'xlsm', 'ods'].indexOf(ext) !== -1) {
+                        parsedSheetJs = XLSX.read(u8, { type: 'array', cellFormula: true, cellNF: true, cellDates: true });
+                    } else {
+                        const textStr = new TextDecoder('utf-8').decode(u8);
+                        parsedSheetJs = XLSX.read(textStr, { type: 'string', cellFormula: true, cellNF: true, cellDates: true });
+                    }
+                } catch (parseErr) {
+                    const msg = String(parseErr && parseErr.message ? parseErr.message : parseErr).toLowerCase();
+                    if (msg.indexOf('password') !== -1 || msg.indexOf('encrypt') !== -1 || msg.indexOf('filepass') !== -1 || msg.indexOf('algid') !== -1) {
+                        hideLoading();
+                        openPasswordModal(u8, { name: file.name, size: file.size, ext: ext || (sig.isOle ? 'xls' : 'xlsx') });
+                        return;
+                    }
+                    throw parseErr;
+                }
+
+                loadVerifiedWorkbookIntoConverter(u8, {
+                    name: file.name,
+                    size: file.size,
+                    ext: ext || (sig.isZip ? 'xlsx' : (sig.isOle ? 'xls' : 'csv')),
+                    wasDecrypted: false,
+                    sheetJsWb: parsedSheetJs
+                });
+                hideLoading();
+                showToast('Loaded "' + file.name + '" ready for conversion.', 'success');
+            } catch (err) {
+                hideLoading();
+                showToast('Could not open file: ' + (err.message || err), 'error');
+            }
+        }
+
+        function openPasswordModal(u8Bytes, meta) {
+            state.pendingEncryptedBytes = u8Bytes;
+            state.pendingEncryptedMeta = meta;
+            els.pwdFileDesc.textContent = '"' + meta.name + '" is password-protected. Enter its password to unlock locally in your browser.';
+            els.pwdInput.value = '';
+            els.pwdInput.type = 'password';
+            els.pwdErrorMsg.classList.add('hidden');
+            els.pwdErrorMsg.textContent = '';
+            els.passwordModal.classList.remove('hidden');
+            setTimeout(function () { els.pwdInput.focus(); }, 60);
+            warmUpDecryptionEngine();
+        }
+
+        function closePasswordModal() {
+            els.passwordModal.classList.add('hidden');
+            state.pendingEncryptedBytes = null;
+            state.pendingEncryptedMeta = null;
+        }
+
+        async function submitPasswordUnlock() {
+            const pwd = els.pwdInput.value;
+            if (!pwd) {
+                els.pwdErrorMsg.textContent = 'Please enter the workbook password.';
+                els.pwdErrorMsg.classList.remove('hidden');
+                return;
+            }
+            if (!state.pendingEncryptedBytes || !state.pendingEncryptedMeta) return;
+
+            els.pwdErrorMsg.classList.add('hidden');
+            els.btnPwdSubmit.disabled = true;
+            els.btnPwdSubmitLabel.textContent = 'Unlocking...';
+
+            try {
+                let decryptedU8 = null;
+                let parsedWb = null;
+
+                try {
+                    decryptedU8 = await decryptOfficeBytesWithPyodide(state.pendingEncryptedBytes, pwd);
+                    parsedWb = XLSX.read(decryptedU8, { type: 'array', cellFormula: true, cellNF: true, cellDates: true });
+                } catch (pyErr) {
+                    try {
+                        parsedWb = XLSX.read(state.pendingEncryptedBytes, {
+                            type: 'array',
+                            password: pwd,
+                            cellFormula: true,
+                            cellNF: true,
+                            cellDates: true
+                        });
+                        decryptedU8 = state.pendingEncryptedBytes;
+                    } catch (sjErr) {
+                        throw new Error('Incorrect password or unsupported encryption key. Please double-check your password.');
+                    }
+                }
+
+                const meta = state.pendingEncryptedMeta;
+                const sig = detectBinarySignature(decryptedU8);
+                const realExt = sig.isZip ? 'xlsx' : (sig.isOle ? 'xls' : meta.ext);
+
+                closePasswordModal();
+                loadVerifiedWorkbookIntoConverter(decryptedU8, {
+                    name: meta.name,
+                    size: decryptedU8.byteLength,
+                    ext: realExt,
+                    wasDecrypted: true,
+                    sheetJsWb: parsedWb
+                });
+                showToast('Unlocked "' + meta.name + '"! Ready to convert or download.', 'success');
+            } catch (err) {
+                els.pwdErrorMsg.textContent = err.message || 'Decryption failed. Please verify the password.';
+                els.pwdErrorMsg.classList.remove('hidden');
+            } finally {
+                els.btnPwdSubmit.disabled = false;
+                els.btnPwdSubmitLabel.textContent = 'Unlock & Load';
+            }
+        }
+
+        function loadVerifiedWorkbookIntoConverter(u8Bytes, meta) {
+            const sig = detectBinarySignature(u8Bytes);
+
+            state.originalRawBytes = u8Bytes;
+            state.styledXlsxBytes = null;
+            state.excelJsWorkbook = null;
+            state.xmlInspector = null;
+            state.imageMap = {};
+            state.previewBounds = {};
+            state.fileName = meta.name || 'workbook.xlsx';
+            state.fileSize = meta.size || u8Bytes.byteLength;
+            state.inputExt = (meta.ext || 'xlsx').toLowerCase();
+            state.isOleSource = sig.isOle;
+            state.isZipSource = sig.isZip;
+            state.wasDecrypted = Boolean(meta.wasDecrypted);
+
+            state.sheetJsWorkbook = meta.sheetJsWb || XLSX.read(u8Bytes, {
+                type: 'array',
+                cellFormula: true,
+                cellNF: true,
+                cellDates: true
+            });
+            state.displayMap = buildSheetJsDisplayMap(state.sheetJsWorkbook);
+            state.sheetNames = Array.isArray(state.sheetJsWorkbook.SheetNames) ? state.sheetJsWorkbook.SheetNames.slice() : [];
+            if (state.sheetNames.length === 0) {
+                throw new Error('No worksheets were detected in this file.');
+            }
+            state.targetSheet = state.sheetNames[0];
+            state.previewActiveSheet = state.sheetNames[0];
+            state.selectedFormat = 'xlsx';
+
+            // Compute quick workbook-wide cell / formula / merge totals from SheetJS
+            let totalCells = 0, totalFormulas = 0, totalMerges = 0;
+            state.sheetNames.forEach(function (sName) {
+                const sh = state.sheetJsWorkbook.Sheets[sName];
+                if (!sh) return;
+                if (Array.isArray(sh['!merges'])) totalMerges += sh['!merges'].length;
+                Object.keys(sh).forEach(function (k) {
+                    if (k.charAt(0) === '!') return;
+                    const c = sh[k];
+                    if (!c) return;
+                    if (c.v !== undefined || c.w !== undefined || c.f) totalCells++;
+                    if (c.f) totalFormulas++;
+                });
+            });
+
+            // Populate Active File Summary UI
+            els.fileNameLabel.textContent = state.fileName;
+            els.fileExtBadge.textContent = state.inputExt.toUpperCase();
+            els.fileUnlockedBadge.classList.toggle('hidden', !state.wasDecrypted);
+            els.fileUnlockedBadge.classList.toggle('inline-flex', state.wasDecrypted);
+            els.fileSizeLabel.textContent = formatBytes(state.fileSize);
+            els.fileSheetsCount.textContent = state.sheetNames.length + (state.sheetNames.length === 1 ? ' Worksheet' : ' Worksheets');
+            els.fileCellsSummary.textContent = totalCells.toLocaleString() + ' Cells • ' + totalFormulas.toLocaleString() + ' Formulas • ' + totalMerges.toLocaleString() + ' Merges';
+
+            // Render Sheet Name Pills & Source Sheet Dropdown
+            els.sheetPillsList.innerHTML = '';
+            els.sourceSheetSelect.innerHTML = '';
+            const pillColors = [
+                'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'bg-emerald-50 text-emerald-700 border-emerald-200',
+                'bg-violet-50 text-violet-700 border-violet-200',
+                'bg-amber-50 text-amber-800 border-amber-200',
+                'bg-sky-50 text-sky-700 border-sky-200'
+            ];
+            state.sheetNames.forEach(function (sName, idx) {
+                const pill = document.createElement('span');
+                pill.className = 'px-2.5 py-0.5 rounded-lg text-xs font-bold border ' + pillColors[idx % pillColors.length];
+                pill.textContent = sName;
+                els.sheetPillsList.appendChild(pill);
+
+                const opt = document.createElement('option');
+                opt.value = sName;
+                opt.textContent = sName;
+                els.sourceSheetSelect.appendChild(opt);
+            });
+
+            const baseOut = state.fileName.replace(/\.[^/.]+$/, '');
+            els.outputFilename.value = state.wasDecrypted ? (baseOut + '_unlocked') : (baseOut + '_converted');
+
+            // Switch from State A (Upload) -> State B (Converter Workspace)
+            els.uploadView.classList.add('hidden');
+            els.converterView.classList.remove('hidden');
+            els.btnHeaderReplace.classList.remove('hidden');
+            els.btnHeaderReplace.classList.add('inline-flex');
+            els.btnHeaderClear.classList.remove('hidden');
+            els.btnHeaderClear.classList.add('inline-flex');
+
+            renderFormatCards();
+            updateFidelityIndicator();
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 7. FORMAT CARDS, FIDELITY INDICATOR & EXPORT PIPELINE
+        // =========================================================================
+        function renderFormatCards() {
+            els.formatCardsList.innerHTML = '';
+            OUTPUT_FORMATS.forEach(function (fmt) {
+                const active = (fmt.id === state.selectedFormat);
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'w-full text-left rounded-2xl border p-3.5 transition flex items-start gap-3 cursor-pointer ' +
+                    (active ? fmt.activeRing : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/70 bg-white');
+
+                card.innerHTML =
+                    '<div class="w-10 h-10 rounded-xl ' + fmt.accentBg + ' flex items-center justify-center shrink-0 mt-0.5">' +
+                        '<i data-lucide="' + fmt.icon + '" class="w-5 h-5"></i>' +
+                    '</div>' +
+                    '<div class="min-w-0 flex-1">' +
+                        '<div class="flex items-center justify-between gap-1.5">' +
+                            '<span class="text-sm font-extrabold text-slate-900 truncate">' + escapeHtml(fmt.name) + '</span>' +
+                            '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ' + fmt.badgeCls + '">' + escapeHtml(fmt.badge) + '</span>' +
+                        '</div>' +
+                        '<p class="text-xs text-slate-500 mt-0.5 leading-snug">' + escapeHtml(fmt.sub) + '</p>' +
+                    '</div>';
+
+                card.addEventListener('click', function () {
+                    state.selectedFormat = fmt.id;
+                    syncExportOptionVisibility();
+                    renderFormatCards();
+                    updateFidelityIndicator();
+                });
+                els.formatCardsList.appendChild(card);
+            });
+
+            syncExportOptionVisibility();
+            lucide.createIcons({ nodes: [els.formatCardsList] });
+        }
+
+        function syncExportOptionVisibility() {
+            const currentFmt = OUTPUT_FORMATS.find(function (f) { return f.id === state.selectedFormat; }) || OUTPUT_FORMATS[0];
+            els.outputExtAddon.textContent = currentFmt.ext;
+            els.btnDownloadLabel.textContent = 'Convert & Download ' + currentFmt.ext.toUpperCase();
+            els.btnPreviewConvertLabel.textContent = 'Convert ' + currentFmt.ext.toUpperCase();
+
+            const isSingleSheet = SINGLE_SHEET_FORMATS.indexOf(currentFmt.id) !== -1;
+            const isTextData = (currentFmt.id === 'csv' || currentFmt.id === 'tsv' || currentFmt.id === 'json');
+
+            els.singleSheetPickerWrap.classList.toggle('hidden', !isSingleSheet);
+            els.textFormulaOptions.classList.toggle('hidden', !isTextData);
+        }
+
+        function updateFidelityIndicator() {
+            const fmt = state.selectedFormat;
+            const isExactPassThrough = (state.originalRawBytes && state.inputExt === fmt);
+
+            if (isExactPassThrough) {
+                els.fidelityBanner.className = 'rounded-2xl p-4 border bg-emerald-50/90 border-emerald-200 text-emerald-950 text-xs space-y-1';
+                els.fidelityBannerTitle.textContent = '100% Bit-Exact Original Pass-Through';
+                els.fidelityBannerDesc.textContent = 'Target format matches source format: downloads the exact untouched (or decrypted) original bytes with 100% of embedded logos, macros, charts, colors, borders, and formulas.';
+            } else if (fmt === 'xlsx' && (state.isOleSource || state.inputExt === 'xls')) {
+                els.fidelityBanner.className = 'rounded-2xl p-4 border bg-indigo-50/90 border-indigo-200 text-indigo-950 text-xs space-y-1';
+                els.fidelityBannerTitle.textContent = '24-Bit BIFF8 → OOXML Styled Upgrade Engine';
+                els.fidelityBannerDesc.textContent = 'Upgrades legacy .xls via xlrd + BIFF8 XFEXT/THEME 24-bit color parser + openpyxl, preserving exact RGB/Theme colors, merged perimeter borders, column widths, number formats, and live formulas.';
+            } else if (fmt === 'xlsx') {
+                els.fidelityBanner.className = 'rounded-2xl p-4 border bg-emerald-50/90 border-emerald-200 text-emerald-950 text-xs space-y-1';
+                els.fidelityBannerTitle.textContent = 'ExcelJS Lossless Styled .XLSX Engine';
+                els.fidelityBannerDesc.textContent = 'Compiles a clean modern .xlsx workbook preserving worksheets, cell values, data types, number formats, and formulas.';
+            } else if (fmt === 'html') {
+                els.fidelityBanner.className = 'rounded-2xl p-4 border bg-fuchsia-50/90 border-fuchsia-200 text-fuchsia-950 text-xs space-y-1';
+                els.fidelityBannerTitle.textContent = 'Standalone Visual HTML Table';
+                els.fidelityBannerDesc.textContent = 'Generates a self-contained HTML document for "' + (state.targetSheet || 'Sheet1') + '" with 24-bit CSS fills, merged banners, perimeter borders, currency formatting, and base64 raster images.';
+            } else if (['xls', 'xlsb', 'ods'].indexOf(fmt) !== -1) {
+                els.fidelityBanner.className = 'rounded-2xl p-4 border bg-violet-50/90 border-violet-200 text-violet-950 text-xs space-y-1';
+                els.fidelityBannerTitle.textContent = 'Multi-Sheet Binary Cross-Compiler';
+                els.fidelityBannerDesc.textContent = 'Converts all worksheets, cell values, merged ranges, number formats, and formulas across Excel binary/OpenDocument versions via SheetJS.';
+            } else {
+                els.fidelityBanner.className = 'rounded-2xl p-4 border bg-amber-50/90 border-amber-200 text-amber-950 text-xs space-y-1';
+                els.fidelityBannerTitle.textContent = 'Structured Data Export (' + fmt.toUpperCase() + ')';
+                els.fidelityBannerDesc.textContent = 'Exports worksheet "' + (state.targetSheet || 'Sheet1') + '" as clean UTF-8 data. Choose Calculated Values or Formula Strings below.';
+            }
+        }
+
+        // =========================================================================
+        // 8. STANDALONE STYLED HTML & STRUCTURED DATA BUILDERS
+        // =========================================================================
+        function resolveExcelJsColor(clrObj) {
+            if (!clrObj) return null;
+            if (clrObj.argb && typeof clrObj.argb === 'string') {
+                const hex = clrObj.argb.replace(/^#/, '').toUpperCase();
+                const rgb6 = hex.length === 8 ? hex.slice(2) : hex.slice(-6);
+                if (/^[0-9A-F]{6}$/.test(rgb6)) {
+                    return '#' + (clrObj.tint ? applyHlsTintJs(rgb6, clrObj.tint) : rgb6);
+                }
+            }
+            if (typeof clrObj.theme === 'number') {
+                const palette = (state.xmlInspector && Array.isArray(state.xmlInspector.themeColors))
+                    ? state.xmlInspector.themeColors
+                    : ['FFFFFF', '000000', 'EEECE1', '1F497D', '4F81BD', 'C0504D', '9BBB59', '8064A2', '4BACC6', 'F79646', '0000FF', '800080'];
+                const base = palette[clrObj.theme] || null;
+                if (base) return '#' + (clrObj.tint ? applyHlsTintJs(base, clrObj.tint) : base);
+            }
+            if (typeof clrObj.indexed === 'number' && INDEXED_PALETTE_64[clrObj.indexed]) {
+                return '#' + INDEXED_PALETTE_64[clrObj.indexed];
+            }
+            return null;
+        }
+
+        function formatNumberWithNumFmt(num, numFmt) {
+            if (typeof num !== 'number' || !isFinite(num)) return String(num);
+            const fmt = String(numFmt || '');
+            if (!fmt || fmt === 'General') return String(num);
+
+            if (fmt.indexOf('%') !== -1 && fmt.indexOf('"%"') === -1) {
+                const decMatch = fmt.match(/0\.(0+)%/);
+                const decimals = decMatch ? decMatch[1].length : 0;
+                return (num * 100).toFixed(decimals) + '%';
+            }
+
+            const hasRupee = fmt.indexOf('₹') !== -1 || fmt.indexOf('[$₹') !== -1;
+            const hasDollar = fmt.indexOf('$') !== -1 && !hasRupee;
+            const decMatch = fmt.match(/\.(0+)/);
+            const decimals = decMatch ? decMatch[1].length : 0;
+
+            if (hasRupee) {
+                return (num < 0 ? '-₹ ' : '₹ ') + Math.abs(num).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+            }
+            if (hasDollar) {
+                return (num < 0 ? '-$' : '$') + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+            }
+            if (fmt.indexOf('#,##0') !== -1) {
+                return num.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+            }
+            return decimals > 0 ? num.toFixed(decimals) : String(num);
+        }
+
+        function borderEdgeToCss(edge) {
+            if (!edge || !edge.style || edge.style === 'none') return null;
+            const color = edge.color || '#000000';
+            const st = edge.style;
+            if (st === 'double') return '3px double ' + color;
+            if (st === 'thick') return '2.5px solid ' + color;
+            if (st === 'medium') return '2px solid ' + color;
+            if (st === 'dashed' || st === 'mediumDashed' || st === 'dashDot') return '1px dashed ' + color;
+            if (st === 'dotted' || st === 'hair') return '1px dotted ' + color;
+            return '1px solid ' + color;
+        }
+
+        function resolveEdgeForCell(ws, sheetName, r1, c1, sideName) {
+            if (state.xmlInspector) {
+                const xf = state.xmlInspector.getXf(sheetName, r1, c1);
+                if (xf && xf.border && xf.border[sideName]) return xf.border[sideName];
+            }
+            const cObj = ws.getRow(r1).getCell(c1);
+            if (cObj && cObj.border && cObj.border[sideName] && cObj.border[sideName].style) {
+                return {
+                    style: cObj.border[sideName].style,
+                    color: resolveExcelJsColor(cObj.border[sideName].color) || '#000000'
+                };
+            }
+            return null;
+        }
+
+        // =========================================================================
+        // 8B. READ-ONLY WORKBOOK PREVIEW MODAL ENGINE
+        // =========================================================================
+        function hasExcelJsVisualStyle(cell) {
+            if (!cell) return false;
+            if (cell.fill && cell.fill.type === 'pattern' && cell.fill.pattern && cell.fill.pattern !== 'none' && cell.fill.pattern !== 'gray125') {
+                return true;
+            }
+            if (cell.border) {
+                const b = cell.border;
+                if ((b.top && b.top.style) || (b.bottom && b.bottom.style) || (b.left && b.left.style) || (b.right && b.right.style)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function computeSingleSheetBounds(sheetName) {
+            let maxRow = 1;
+            let maxCol = 1;
+            const mergeSet = new Set();
+            const ws = state.excelJsWorkbook ? state.excelJsWorkbook.getWorksheet(sheetName) : null;
+
+            if (ws) {
+                if (ws.actualRowCount > maxRow) maxRow = ws.actualRowCount;
+                if (ws.actualColumnCount > maxCol) maxCol = ws.actualColumnCount;
+
+                ws.eachRow({ includeEmpty: true }, function (row, rNum) {
+                    let rowUsed = Boolean(row.height);
+                    row.eachCell({ includeEmpty: true }, function (cell, cNum) {
+                        const v = cell.value;
+                        const hasVal = (v !== null && v !== undefined && v !== '');
+                        if (hasVal || hasExcelJsVisualStyle(cell)) {
+                            rowUsed = true;
+                            if (cNum > maxCol) maxCol = cNum;
+                        }
+                    });
+                    if (rowUsed && rNum > maxRow) maxRow = rNum;
+                });
+
+                const ejMerges = (ws.model && Array.isArray(ws.model.merges)) ? ws.model.merges : [];
+                ejMerges.forEach(function (mRef) {
+                    mergeSet.add(mRef);
+                    try {
+                        const rng = XLSX.utils.decode_range(mRef);
+                        if (rng.e.r + 1 > maxRow) maxRow = rng.e.r + 1;
+                        if (rng.e.c + 1 > maxCol) maxCol = rng.e.c + 1;
+                    } catch (e) {}
+                });
+            }
+
+            if (state.sheetJsWorkbook) {
+                const sjSh = state.sheetJsWorkbook.Sheets[sheetName] ||
+                    state.sheetJsWorkbook.Sheets[Object.keys(state.sheetJsWorkbook.Sheets).find(function (k) { return k.slice(0, 31) === sheetName; })];
+                if (sjSh) {
+                    if (sjSh['!ref']) {
+                        try {
+                            const rr = XLSX.utils.decode_range(sjSh['!ref']);
+                            if (rr.e.r + 1 > maxRow) maxRow = rr.e.r + 1;
+                            if (rr.e.c + 1 > maxCol) maxCol = rr.e.c + 1;
+                        } catch (e) {}
+                    }
+                    if (Array.isArray(sjSh['!merges'])) {
+                        sjSh['!merges'].forEach(function (mObj) {
+                            if (mObj && mObj.e) {
+                                if (mObj.e.r + 1 > maxRow) maxRow = mObj.e.r + 1;
+                                if (mObj.e.c + 1 > maxCol) maxCol = mObj.e.c + 1;
+                                try { mergeSet.add(XLSX.utils.encode_range(mObj)); } catch (e) {}
+                            }
+                        });
+                    }
+                    Object.keys(sjSh).forEach(function (k) {
+                        if (k.charAt(0) === '!') return;
+                        try {
+                            const d = XLSX.utils.decode_cell(k);
+                            if (d.r + 1 > maxRow) maxRow = d.r + 1;
+                            if (d.c + 1 > maxCol) maxCol = d.c + 1;
+                        } catch (e) {}
+                    });
+                }
+            }
+
+            if (state.xmlInspector && state.xmlInspector.sheets && state.xmlInspector.sheets[sheetName]) {
+                const xs = state.xmlInspector.sheets[sheetName];
+                if (xs.xmlMaxRow > maxRow) maxRow = xs.xmlMaxRow;
+                if (xs.xmlMaxCol > maxCol) maxCol = xs.xmlMaxCol;
+                (xs.xmlMerges || []).forEach(function (mRef) {
+                    mergeSet.add(mRef);
+                    try {
+                        const rng = XLSX.utils.decode_range(mRef);
+                        if (rng.e.r + 1 > maxRow) maxRow = rng.e.r + 1;
+                        if (rng.e.c + 1 > maxCol) maxCol = rng.e.c + 1;
+                    } catch (e) {}
+                });
+            }
+
+            const imgs = state.imageMap[sheetName];
+            if (imgs) {
+                Object.keys(imgs).forEach(function (rc) {
+                    const pts = rc.split(',');
+                    maxRow = Math.max(maxRow, parseInt(pts[0], 10) || 1);
+                    maxCol = Math.max(maxCol, parseInt(pts[1], 10) || 1);
+                    (imgs[rc] || []).forEach(function (im) {
+                        if (im.endRow && im.endRow > maxRow) maxRow = im.endRow;
+                        if (im.endCol && im.endCol > maxCol) maxCol = im.endCol;
+                    });
+                });
+            }
+
+            return {
+                maxRow: Math.max(1, maxRow),
+                maxCol: Math.max(1, maxCol),
+                merges: Array.from(mergeSet)
+            };
+        }
+
+        function computeColumnPixelWidth(ws, col1Based) {
+            const colObj = ws.getColumn(col1Based);
+            if (colObj && colObj.hidden) return 0;
+            if (colObj && typeof colObj.width === 'number' && colObj.width > 0) {
+                if (colObj.width < 5) {
+                    return Math.max(24, Math.round(colObj.width * 7.5));
+                }
+                return Math.max(76, Math.min(680, Math.round(colObj.width * 8.0)));
+            }
+            return 96;
+        }
+
+        function extractPreviewCellInfo(cell, sheetDisplayMap, xmlXf, r1, c1) {
+            const sjEntry = sheetDisplayMap[r1 + ',' + c1] || null;
+            let rawVal = cell ? cell.value : null;
+            let formula = '';
+            let calcVal = rawVal;
+
+            if (rawVal && typeof rawVal === 'object') {
+                if (rawVal.formula || rawVal.sharedFormula) {
+                    formula = '=' + String(rawVal.formula || rawVal.sharedFormula).replace(/^=/, '');
+                    calcVal = rawVal.result !== undefined ? rawVal.result : (sjEntry ? sjEntry.v : '');
+                    if (calcVal && typeof calcVal === 'object' && calcVal.error) {
+                        calcVal = calcVal.error;
+                    }
+                } else if (Array.isArray(rawVal.richText)) {
+                    calcVal = rawVal.richText.map(function (rt) { return rt.text || ''; }).join('');
+                } else if (rawVal instanceof Date) {
+                    calcVal = rawVal;
+                } else if (rawVal.error) {
+                    calcVal = rawVal.error;
+                } else if (rawVal.text !== undefined) {
+                    calcVal = rawVal.text;
+                }
+            }
+
+            if (!formula && sjEntry && sjEntry.f) {
+                formula = '=' + sjEntry.f.replace(/^=/, '');
+            }
+
+            const numFmt = (cell && cell.numFmt) || (xmlXf && xmlXf.numFmt) || '';
+            const numericVal = typeof calcVal === 'number' ? calcVal : null;
+            let formattedText = '';
+
+            if (sjEntry && sjEntry.w !== null && sjEntry.w !== undefined && sjEntry.w !== '') {
+                formattedText = sjEntry.w;
+            } else if (calcVal instanceof Date) {
+                formattedText = calcVal.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+            } else if (typeof calcVal === 'number') {
+                formattedText = formatNumberWithNumFmt(calcVal, numFmt);
+            } else if (calcVal !== null && calcVal !== undefined) {
+                formattedText = String(calcVal);
+            }
+
+            const isRedNegative = (typeof numericVal === 'number' && numericVal < 0 && /\[Red\]/i.test(numFmt));
+            const displayText = (state.previewShowFormulas && formula) ? formula : formattedText;
+
+            return {
+                formula: formula,
+                rawText: formattedText,
+                displayText: displayText,
+                numericVal: numericVal,
+                isRedNegative: isRedNegative
+            };
+        }
+
+        function buildPreviewCellCss(ws, sheetName, cell, r1, c1, endR, endC, cellInfo) {
+            const css = [];
+            let isStyled = false;
+            const xmlXf = state.xmlInspector ? state.xmlInspector.getXf(sheetName, r1, c1) : null;
+
+            let bgHex = (xmlXf && xmlXf.fill && xmlXf.fill.bg) ? xmlXf.fill.bg : null;
+            if (!bgHex && cell && cell.fill && cell.fill.type === 'pattern' && cell.fill.pattern !== 'none' && cell.fill.pattern !== 'gray125') {
+                bgHex = resolveExcelJsColor(cell.fill.fgColor) || resolveExcelJsColor(cell.fill.bgColor);
+            }
+            if (bgHex) {
+                css.push('background-color:' + bgHex);
+                isStyled = true;
+            }
+
+            const xfFont = (xmlXf && xmlXf.font) ? xmlXf.font : null;
+            const ejFont = (cell && cell.font) ? cell.font : null;
+
+            const isBold = (xfFont && xfFont.bold) || (ejFont && ejFont.bold);
+            const isItalic = (xfFont && xfFont.italic) || (ejFont && ejFont.italic);
+            const isUnderline = (xfFont && xfFont.underline) || (ejFont && ejFont.underline);
+            const fontSizePt = (xfFont && xfFont.size) || (ejFont && ejFont.size) || null;
+            let fontColor = (xfFont && xfFont.color) || (ejFont ? resolveExcelJsColor(ejFont.color) : null);
+
+            if (cellInfo.isRedNegative && !state.previewShowFormulas) {
+                fontColor = '#DC2626';
+            }
+            if (state.previewShowFormulas && cellInfo.formula) {
+                fontColor = '#6D28D9';
+            }
+
+            if (isBold) { css.push('font-weight:700'); isStyled = true; }
+            if (isItalic) { css.push('font-style:italic'); isStyled = true; }
+            if (isUnderline) { css.push('text-decoration:underline'); isStyled = true; }
+            if (fontSizePt) {
+                const px = Math.max(11, Math.min(24, Math.round(fontSizePt * 1.25)));
+                css.push('font-size:' + px + 'px');
+            }
+            if (fontColor) {
+                css.push('color:' + fontColor);
+                isStyled = true;
+            }
+
+            const bTop = borderEdgeToCss(resolveEdgeForCell(ws, sheetName, r1, c1, 'top'));
+            const bBottom = borderEdgeToCss(resolveEdgeForCell(ws, sheetName, endR, c1, 'bottom') || resolveEdgeForCell(ws, sheetName, r1, c1, 'bottom'));
+            const bLeft = borderEdgeToCss(resolveEdgeForCell(ws, sheetName, r1, c1, 'left'));
+            const bRight = borderEdgeToCss(resolveEdgeForCell(ws, sheetName, r1, endC, 'right') || resolveEdgeForCell(ws, sheetName, r1, c1, 'right'));
+
+            if (bTop) { css.push('border-top:' + bTop); isStyled = true; }
+            if (bBottom) { css.push('border-bottom:' + bBottom); isStyled = true; }
+            if (bLeft) { css.push('border-left:' + bLeft); isStyled = true; }
+            if (bRight) { css.push('border-right:' + bRight); isStyled = true; }
+
+            const al = (xmlXf && xmlXf.alignment) || (cell && cell.alignment) || null;
+            let wrap = false;
+            if (al) {
+                if (al.horizontal) {
+                    const hMap = { centerContinuous: 'center', general: 'left', fill: 'left', distributed: 'justify' };
+                    css.push('text-align:' + (hMap[al.horizontal] || al.horizontal));
+                    isStyled = true;
+                } else if (typeof cellInfo.numericVal === 'number') {
+                    css.push('text-align:right');
+                }
+                if (al.vertical) {
+                    const vMap = { center: 'middle', middle: 'middle', top: 'top', bottom: 'bottom', justify: 'middle', distributed: 'middle' };
+                    css.push('vertical-align:' + (vMap[al.vertical] || 'middle'));
+                }
+                if (al.wrapText || (cellInfo.displayText && cellInfo.displayText.indexOf('\n') !== -1)) {
+                    wrap = true;
+                }
+                if (al.indent) {
+                    css.push('padding-left:' + (8 + al.indent * 10) + 'px');
+                }
+            } else {
+                if (typeof cellInfo.numericVal === 'number') css.push('text-align:right');
+                if (cellInfo.displayText && (cellInfo.displayText.indexOf('\n') !== -1 || cellInfo.displayText.length > 70)) {
+                    wrap = true;
+                }
+            }
+
+            if (wrap) {
+                css.push('white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere');
+            } else {
+                css.push('white-space:nowrap');
+            }
+
+            return { cssText: css.join(';'), isStyled: isStyled };
+        }
+
+        async function openPreviewModal() {
+            if (!state.originalRawBytes || !state.sheetJsWorkbook) return;
+            try {
+                const ejWb = await ensureStyledExcelJsModel();
+                hideLoading();
+
+                const ejNames = ejWb.worksheets.map(function (w) { return w.name; });
+                if (!state.previewActiveSheet || ejNames.indexOf(state.previewActiveSheet) === -1) {
+                    state.previewActiveSheet = (SINGLE_SHEET_FORMATS.indexOf(state.selectedFormat) !== -1 && ejNames.indexOf(state.targetSheet) !== -1)
+                        ? state.targetSheet
+                        : (ejNames[0] || state.sheetNames[0]);
+                }
+
+                state.previewBounds = {};
+                ejNames.forEach(function (sName) {
+                    state.previewBounds[sName] = computeSingleSheetBounds(sName);
+                });
+
+                els.previewFilename.textContent = state.fileName;
+                els.previewExtBadge.textContent = state.inputExt.toUpperCase();
+                state.previewOpen = true;
+                state.previewRowLimit = 2500;
+                els.previewModal.classList.remove('hidden');
+
+                syncPreviewFormulaToggleStyle();
+                applyPreviewZoom(state.previewZoomPercent || 100);
+                renderPreviewSheetTabs();
+                renderPreviewTable();
+                inspectPreviewCell(1, 1);
+                lucide.createIcons({ nodes: [els.previewModal] });
+            } catch (err) {
+                hideLoading();
+                showToast('Could not build preview: ' + (err.message || err), 'error');
+            }
+        }
+
+        function closePreviewModal() {
+            state.previewOpen = false;
+            els.previewModal.classList.add('hidden');
+        }
+
+        function renderPreviewSheetTabs() {
+            if (!state.excelJsWorkbook) return;
+            els.previewSheetTabs.innerHTML = '';
+            const names = state.excelJsWorkbook.worksheets.map(function (w) { return w.name; });
+            names.forEach(function (name, idx) {
+                const isActive = (name === state.previewActiveSheet);
+                const b = state.previewBounds[name] || { maxRow: 1, maxCol: 1 };
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition shrink-0 cursor-pointer ' +
+                    (isActive ? TAB_ACCENTS[idx % TAB_ACCENTS.length] : 'bg-white hover:bg-slate-200/70 text-slate-700 border border-slate-200/90');
+
+                const dimCls = isActive
+                    ? 'px-1.5 py-0.2 rounded bg-white/20 text-white text-[10px] font-mono'
+                    : 'px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[10px] font-mono';
+
+                btn.innerHTML = '<span>' + escapeHtml(name) + '</span><span class="' + dimCls + '">' + b.maxRow + '×' + b.maxCol + '</span>';
+                btn.addEventListener('click', function () {
+                    if (state.previewActiveSheet === name) return;
+                    state.previewActiveSheet = name;
+                    state.previewRowLimit = 2500;
+                    renderPreviewSheetTabs();
+                    renderPreviewTable();
+                    inspectPreviewCell(1, 1);
+                });
+                els.previewSheetTabs.appendChild(btn);
+            });
+        }
+
+        function renderPreviewTable() {
+            if (!state.excelJsWorkbook || !state.previewActiveSheet) return;
+            const sheetName = state.previewActiveSheet;
+            const ws = state.excelJsWorkbook.getWorksheet(sheetName);
+            if (!ws) return;
+
+            const bounds = state.previewBounds[sheetName] || computeSingleSheetBounds(sheetName);
+            state.previewBounds[sheetName] = bounds;
+            const trueMaxRow = bounds.maxRow;
+            const trueMaxCol = bounds.maxCol;
+            const merges = bounds.merges;
+
+            const mergeMasterMap = {};
+            const mergeSlaveSet = {};
+            merges.forEach(function (mRef) {
+                try {
+                    const rng = XLSX.utils.decode_range(mRef);
+                    const sR = rng.s.r + 1, sC = rng.s.c + 1, eR = rng.e.r + 1, eC = rng.e.c + 1;
+                    mergeMasterMap[sR + ',' + sC] = {
+                        rowspan: eR - sR + 1,
+                        colspan: eC - sC + 1,
+                        endRow: eR,
+                        endCol: eC
+                    };
+                    for (let r = sR; r <= eR; r++) {
+                        for (let c = sC; c <= eC; c++) {
+                            if (r !== sR || c !== sC) {
+                                mergeSlaveSet[r + ',' + c] = true;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            });
+
+            let renderRows = Math.min(trueMaxRow, state.previewRowLimit);
+            if (renderRows < trueMaxRow) {
+                merges.forEach(function (mRef) {
+                    try {
+                        const rng = XLSX.utils.decode_range(mRef);
+                        if (rng.s.r + 1 <= renderRows && rng.e.r + 1 > renderRows) {
+                            renderRows = rng.e.r + 1;
+                        }
+                    } catch (e) {}
+                });
+                els.previewPaginationBanner.classList.remove('hidden');
+                els.previewPaginationText.textContent = 'Showing rows 1–' + renderRows.toLocaleString() + ' of ' + trueMaxRow.toLocaleString() + ' (' + trueMaxCol + ' columns).';
+                els.btnPreviewAllRows.textContent = 'Load All ' + trueMaxRow.toLocaleString() + ' Rows';
+            } else {
+                els.previewPaginationBanner.classList.add('hidden');
+            }
+
+            const colWidths = {};
+            let theadHtml = '<tr><th class="corner-hdr"></th>';
+            for (let c = 1; c <= trueMaxCol; c++) {
+                const pxW = computeColumnPixelWidth(ws, c);
+                colWidths[c] = pxW;
+                if (pxW === 0) continue;
+                theadHtml += '<th data-pcol="' + c + '" class="col-hdr" style="width:' + pxW + 'px;min-width:' + pxW + 'px;">' + colIndexToLetter(c) + '</th>';
+            }
+            theadHtml += '</tr>';
+            els.previewThead.innerHTML = theadHtml;
+
+            const query = state.previewSearchQuery.trim().toLowerCase();
+            const sheetDisplayMap = state.displayMap[sheetName] || {};
+            const sheetImgs = state.imageMap[sheetName] || {};
+
+            let countNonEmpty = 0;
+            let countFormulas = 0;
+            let countStyled = 0;
+            const rowHtmlList = [];
+
+            for (let r = 1; r <= renderRows; r++) {
+                const rowObj = ws.getRow(r);
+                const rowPt = (rowObj && rowObj.height) ? Number(rowObj.height) : 0;
+                const rowMinPx = rowPt ? Math.max(20, Math.round(rowPt * 1.33)) : 25;
+
+                let rowMatches = !query;
+                let cellsHtml = '<td data-prow="' + r + '" class="row-hdr" style="height:' + rowMinPx + 'px;">' + r + '</td>';
+
+                for (let c = 1; c <= trueMaxCol; c++) {
+                    if (colWidths[c] === 0) continue;
+                    const key = r + ',' + c;
+                    if (mergeSlaveSet[key]) continue;
+
+                    const cell = rowObj.getCell(c);
+                    const xmlXf = state.xmlInspector ? state.xmlInspector.getXf(sheetName, r, c) : null;
+                    const cellInfo = extractPreviewCellInfo(cell, sheetDisplayMap, xmlXf, r, c);
+                    const mInfo = mergeMasterMap[key];
+                    const endR = mInfo ? mInfo.endRow : r;
+                    const endC = mInfo ? mInfo.endCol : c;
+
+                    if (cellInfo.rawText !== '' || cellInfo.formula !== '') countNonEmpty++;
+                    if (cellInfo.formula !== '') countFormulas++;
+
+                    if (query) {
+                        if (cellInfo.displayText.toLowerCase().indexOf(query) !== -1 || cellInfo.formula.toLowerCase().indexOf(query) !== -1) {
+                            rowMatches = true;
+                        }
+                    }
+
+                    const stObj = buildPreviewCellCss(ws, sheetName, cell, r, c, endR, endC, cellInfo);
+                    if (stObj.isStyled) countStyled++;
+
+                    let imgMarkup = '';
+                    for (let ir = r; ir <= endR; ir++) {
+                        for (let ic = c; ic <= endC; ic++) {
+                            const list = sheetImgs[ir + ',' + ic];
+                            if (list && list.length) {
+                                list.forEach(function (im) {
+                                    imgMarkup += '<img src="' + im.dataUrl + '" alt="Embedded Image" style="max-height:' + im.height + 'px;width:auto;display:inline-block;vertical-align:middle;margin-right:6px;" />';
+                                });
+                            }
+                        }
+                    }
+
+                    let spanWidth = 0;
+                    for (let sc = c; sc <= endC; sc++) spanWidth += (colWidths[sc] || 76);
+
+                    const spanAttrs = mInfo ? (' rowspan="' + mInfo.rowspan + '" colspan="' + mInfo.colspan + '"') : '';
+                    const cls = 'sheet-cell' + (cellInfo.formula ? ' has-formula' : '');
+                    const inner = (imgMarkup === '' && cellInfo.displayText === '')
+                        ? '<span class="inline-block" style="min-height:' + Math.max(14, rowMinPx - 8) + 'px;">&nbsp;</span>'
+                        : (imgMarkup + '<span>' + escapeHtml(cellInfo.displayText) + '</span>');
+
+                    cellsHtml += '<td data-r="' + r + '" data-c="' + c + '"' + spanAttrs +
+                        ' class="' + cls + '" style="' + stObj.cssText + ';min-width:' + spanWidth + 'px;height:' + rowMinPx + 'px;">' +
+                        inner + '</td>';
+                }
+
+                if (rowMatches) {
+                    rowHtmlList.push('<tr>' + cellsHtml + '</tr>');
+                }
+            }
+
+            els.previewTbody.innerHTML = rowHtmlList.length > 0
+                ? rowHtmlList.join('')
+                : '<tr><td colspan="' + (trueMaxCol + 1) + '" class="py-16 text-center text-slate-400 text-xs font-semibold">No matching cells found for "' + escapeHtml(state.previewSearchQuery) + '".</td></tr>';
+
+            els.pstatGrid.textContent = trueMaxRow + '×' + trueMaxCol;
+            els.pstatCells.textContent = countNonEmpty.toLocaleString();
+            els.pstatFormulas.textContent = countFormulas.toLocaleString();
+            els.pstatMerges.textContent = merges.length.toLocaleString();
+            els.pstatStyled.textContent = countStyled.toLocaleString();
+        }
+
+        function inspectPreviewCell(r1, c1) {
+            if (!state.excelJsWorkbook || !state.previewActiveSheet) return;
+            state.previewSelectedCell = { r: r1, c: c1 };
+            els.previewCellRef.textContent = colIndexToLetter(c1) + r1;
+
+            els.previewTable.querySelectorAll('.cell-selected').forEach(function (el) { el.classList.remove('cell-selected'); });
+            els.previewTable.querySelectorAll('.active-axis').forEach(function (el) { el.classList.remove('active-axis'); });
+
+            const td = els.previewTbody.querySelector('td.sheet-cell[data-r="' + r1 + '"][data-c="' + c1 + '"]');
+            if (td) td.classList.add('cell-selected');
+
+            const colHdr = els.previewThead.querySelector('th[data-pcol="' + c1 + '"]');
+            if (colHdr) colHdr.classList.add('active-axis');
+
+            const rowHdr = els.previewTbody.querySelector('td[data-prow="' + r1 + '"]');
+            if (rowHdr) rowHdr.classList.add('active-axis');
+
+            const ws = state.excelJsWorkbook.getWorksheet(state.previewActiveSheet);
+            if (!ws) return;
+            const cell = ws.getRow(r1).getCell(c1);
+            const xmlXf = state.xmlInspector ? state.xmlInspector.getXf(state.previewActiveSheet, r1, c1) : null;
+            const info = extractPreviewCellInfo(cell, state.displayMap[state.previewActiveSheet] || {}, xmlXf, r1, c1);
+
+            if (info.formula) {
+                els.previewCellVal.textContent = info.formula + (info.rawText !== '' ? ('   →   ' + info.rawText) : '');
+            } else if (info.rawText !== '') {
+                els.previewCellVal.textContent = info.rawText;
+            } else {
+                els.previewCellVal.textContent = '(Empty cell)';
+            }
+        }
+
+        function applyPreviewZoom(percent) {
+            const clamped = Math.max(50, Math.min(150, Math.round(percent)));
+            state.previewZoomPercent = clamped;
+            els.previewTable.style.zoom = (clamped / 100);
+            els.btnPreviewZoomReset.textContent = clamped + '%';
+        }
+
+        function fitPreviewToModal() {
+            const containerW = els.previewScrollCanvas.clientWidth;
+            const currentZoom = state.previewZoomPercent / 100;
+            const unscaledW = els.previewTable.scrollWidth / (currentZoom || 1);
+            if (containerW > 0 && unscaledW > 0) {
+                const target = Math.floor((containerW / unscaledW) * 98);
+                applyPreviewZoom(Math.max(50, Math.min(125, target)));
+            }
+        }
+
+        function syncPreviewFormulaToggleStyle() {
+            els.btnPreviewFormulas.className = 'h-8 px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer ' +
+                (state.previewShowFormulas
+                    ? 'border-violet-400 bg-violet-600 text-white shadow-xs'
+                    : 'border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25');
+        }
+
+        async function buildStandaloneStyledHtml(title, targetSheetName) {
+            const ejWb = await ensureStyledExcelJsModel();
+            const ws = ejWb.getWorksheet(targetSheetName) || ejWb.worksheets[0];
+            if (!ws) throw new Error('Worksheet not found for HTML export.');
+            const actualName = ws.name;
+            const bounds = computeSingleSheetBounds(actualName);
+            let maxRow = bounds.maxRow;
+            let maxCol = bounds.maxCol;
+            const mergeSet = new Set(bounds.merges);
+            const sheetDisplayMap = state.displayMap[actualName] || {};
+            const sheetImgs = state.imageMap[actualName] || {};
+
+            const mergeMaster = {};
+            const mergeSlave = {};
+            Array.from(mergeSet).forEach(function (mRef) {
+                try {
+                    const rng = XLSX.utils.decode_range(mRef);
+                    const sR = rng.s.r + 1, sC = rng.s.c + 1, eR = rng.e.r + 1, eC = rng.e.c + 1;
+                    maxRow = Math.max(maxRow, eR);
+                    maxCol = Math.max(maxCol, eC);
+                    mergeMaster[sR + ',' + sC] = { rowspan: eR - sR + 1, colspan: eC - sC + 1, endRow: eR, endCol: eC };
+                    for (let r = sR; r <= eR; r++) {
+                        for (let c = sC; c <= eC; c++) {
+                            if (r !== sR || c !== sC) mergeSlave[r + ',' + c] = true;
+                        }
+                    }
+                } catch (e) {}
+            });
+
+            const rowsOut = [];
+            for (let r = 1; r <= maxRow; r++) {
+                const rowObj = ws.getRow(r);
+                const rH = (rowObj && rowObj.height) ? Math.max(20, Math.round(rowObj.height * 1.33)) : 24;
+                let tds = '';
+
+                for (let c = 1; c <= maxCol; c++) {
+                    if (mergeSlave[r + ',' + c]) continue;
+                    const cell = rowObj.getCell(c);
+                    const xmlXf = state.xmlInspector ? state.xmlInspector.getXf(actualName, r, c) : null;
+                    const sjEntry = sheetDisplayMap[r + ',' + c] || null;
+                    const m = mergeMaster[r + ',' + c];
+                    const endR = m ? m.endRow : r;
+                    const endC = m ? m.endCol : c;
+
+                    let rawVal = cell ? cell.value : null;
+                    let calcVal = rawVal;
+                    if (rawVal && typeof rawVal === 'object') {
+                        if (rawVal.formula || rawVal.sharedFormula) {
+                            calcVal = rawVal.result !== undefined ? rawVal.result : (sjEntry ? sjEntry.v : '');
+                        } else if (Array.isArray(rawVal.richText)) {
+                            calcVal = rawVal.richText.map(function (rt) { return rt.text || ''; }).join('');
+                        } else if (rawVal.text !== undefined) {
+                            calcVal = rawVal.text;
+                        }
+                    }
+
+                    const numFmt = (cell && cell.numFmt) || (xmlXf && xmlXf.numFmt) || '';
+                    let textOut = '';
+                    if (sjEntry && sjEntry.w) textOut = sjEntry.w;
+                    else if (calcVal instanceof Date) textOut = calcVal.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+                    else if (typeof calcVal === 'number') textOut = formatNumberWithNumFmt(calcVal, numFmt);
+                    else if (calcVal !== null && calcVal !== undefined) textOut = String(calcVal);
+
+                    const css = ['padding:5px 8px', 'border:1px solid #e2e8f0'];
+                    let bgHex = (xmlXf && xmlXf.fill && xmlXf.fill.bg) ? xmlXf.fill.bg : null;
+                    if (!bgHex && cell && cell.fill && cell.fill.type === 'pattern' && cell.fill.pattern !== 'none' && cell.fill.pattern !== 'gray125') {
+                        bgHex = resolveExcelJsColor(cell.fill.fgColor) || resolveExcelJsColor(cell.fill.bgColor);
+                    }
+                    if (bgHex) css.push('background-color:' + bgHex);
+
+                    const xfFont = xmlXf && xmlXf.font ? xmlXf.font : null;
+                    const ejFont = cell && cell.font ? cell.font : null;
+                    if ((xfFont && xfFont.bold) || (ejFont && ejFont.bold)) css.push('font-weight:700');
+                    if ((xfFont && xfFont.italic) || (ejFont && ejFont.italic)) css.push('font-style:italic');
+                    if ((xfFont && xfFont.underline) || (ejFont && ejFont.underline)) css.push('text-decoration:underline');
+                    const sz = (xfFont && xfFont.size) || (ejFont && ejFont.size);
+                    if (sz) css.push('font-size:' + Math.max(11, Math.round(sz * 1.2)) + 'px');
+
+                    let fColor = (xfFont && xfFont.color) || (ejFont ? resolveExcelJsColor(ejFont.color) : null);
+                    if (typeof calcVal === 'number' && calcVal < 0 && /\[Red\]/i.test(numFmt)) fColor = '#DC2626';
+                    if (fColor) css.push('color:' + fColor);
+
+                    const bTop = borderEdgeToCss(resolveEdgeForCell(ws, actualName, r, c, 'top'));
+                    const bBottom = borderEdgeToCss(resolveEdgeForCell(ws, actualName, endR, c, 'bottom') || resolveEdgeForCell(ws, actualName, r, c, 'bottom'));
+                    const bLeft = borderEdgeToCss(resolveEdgeForCell(ws, actualName, r, c, 'left'));
+                    const bRight = borderEdgeToCss(resolveEdgeForCell(ws, actualName, r, endC, 'right') || resolveEdgeForCell(ws, actualName, r, c, 'right'));
+                    if (bTop) css.push('border-top:' + bTop);
+                    if (bBottom) css.push('border-bottom:' + bBottom);
+                    if (bLeft) css.push('border-left:' + bLeft);
+                    if (bRight) css.push('border-right:' + bRight);
+
+                    const al = (xmlXf && xmlXf.alignment) || (cell && cell.alignment) || null;
+                    if (al && al.horizontal) css.push('text-align:' + al.horizontal);
+                    else if (typeof calcVal === 'number') css.push('text-align:right');
+                    if (al && al.vertical) css.push('vertical-align:' + (al.vertical === 'center' ? 'middle' : al.vertical));
+                    if ((al && al.wrapText) || textOut.indexOf('\n') !== -1) css.push('white-space:pre-wrap;word-break:break-word');
+                    else css.push('white-space:nowrap');
+
+                    let imgs = '';
+                    for (let ir = r; ir <= endR; ir++) {
+                        for (let ic = c; ic <= endC; ic++) {
+                            (sheetImgs[ir + ',' + ic] || []).forEach(function (im) {
+                                imgs += '<img src="' + im.dataUrl + '" alt="Embedded Image" style="max-height:' + im.height + 'px;width:auto;vertical-align:middle;margin-right:6px;" />';
+                            });
+                        }
+                    }
+
+                    const spanAttr = m ? (' rowspan="' + m.rowspan + '" colspan="' + m.colspan + '"') : '';
+                    const content = (imgs === '' && textOut === '') ? '&nbsp;' : (imgs + escapeHtml(textOut));
+                    tds += '<td' + spanAttr + ' style="' + css.join(';') + ';height:' + rH + 'px;">' + content + '</td>';
+                }
+                rowsOut.push('<tr>' + tds + '</tr>');
+            }
+
+            return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<title>' + escapeHtml(title) + ' — ' + escapeHtml(actualName) + '</title>\n' +
+                '<style>body{font-family:Calibri,Inter,Arial,sans-serif;background:#f8fafc;padding:24px;color:#0f172a;}h2{margin:0 0 14px 0;font-size:18px;}table{border-collapse:collapse;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,0.06);}</style>\n' +
+                '</head>\n<body>\n<h2>' + escapeHtml(actualName) + '</h2>\n<table>\n' + rowsOut.join('\n') + '\n</table>\n</body>\n</html>';
+        }
+
+        function buildSheet2dArrayFromSheetJs(sheetName, exportFormulas) {
+            const sh = state.sheetJsWorkbook.Sheets[sheetName];
+            if (!sh || !sh['!ref']) return [];
+            const rng = XLSX.utils.decode_range(sh['!ref']);
+            const matrix = [];
+            for (let r = rng.s.r; r <= rng.e.r; r++) {
+                const rowArr = [];
+                for (let c = rng.s.c; c <= rng.e.c; c++) {
+                    const cell = sh[XLSX.utils.encode_cell({ r: r, c: c })];
+                    if (!cell) {
+                        rowArr.push('');
+                    } else if (exportFormulas && cell.f) {
+                        rowArr.push('=' + String(cell.f).replace(/^=/, ''));
+                    } else if (cell.w !== undefined && cell.w !== null) {
+                        rowArr.push(cell.w);
+                    } else {
+                        rowArr.push(cell.v !== undefined && cell.v !== null ? cell.v : '');
+                    }
+                }
+                matrix.push(rowArr);
+            }
+            return matrix;
+        }
+
+        function triggerBlobDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, 250);
+        }
+
+        async function convertAndDownload() {
+            if (!state.originalRawBytes || !state.sheetJsWorkbook) return;
+            const fmtObj = OUTPUT_FORMATS.find(function (f) { return f.id === state.selectedFormat; }) || OUTPUT_FORMATS[0];
+            const baseName = (els.outputFilename.value || 'converted_workbook').trim().replace(/\.[^/.]+$/, '');
+            const finalFileName = baseName + fmtObj.ext;
+            const chosenSheet = els.sourceSheetSelect.value || state.targetSheet || state.sheetNames[0];
+
+            showLoading('Converting to ' + fmtObj.ext.toUpperCase() + '...', 'Building "' + finalFileName + '" locally...');
+            try {
+                // 1. Exact Pass-Through Engine (Input format matches target format)
+                if (state.inputExt === fmtObj.id) {
+                    triggerBlobDownload(new Blob([state.originalRawBytes], { type: 'application/octet-stream' }), finalFileName);
+                    hideLoading();
+                    showToast('Downloaded 100% bit-exact "' + finalFileName + '"!', 'success');
+                    return;
+                }
+
+                // 2. Target: .XLSX
+                if (fmtObj.id === 'xlsx') {
+                    if (state.isOleSource || state.inputExt === 'xls') {
+                        const styledBytes = await convertLegacyXlsToStyledXlsx(state.originalRawBytes, state.sheetJsWorkbook);
+                        triggerBlobDownload(new Blob([styledBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), finalFileName);
+                    } else {
+                        const ejWb = await ensureStyledExcelJsModel();
+                        const buf = await ejWb.xlsx.writeBuffer();
+                        triggerBlobDownload(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), finalFileName);
+                    }
+                    hideLoading();
+                    showToast('Converted & downloaded "' + finalFileName + '"!', 'success');
+                    return;
+                }
+
+                // 3. Target: Standalone Styled .HTML
+                if (fmtObj.id === 'html') {
+                    const htmlStr = await buildStandaloneStyledHtml(baseName, chosenSheet);
+                    triggerBlobDownload(new Blob([htmlStr], { type: 'text/html;charset=utf-8' }), finalFileName);
+                    hideLoading();
+                    showToast('Exported styled HTML "' + finalFileName + '"!', 'success');
+                    return;
+                }
+
+                // 4. Target: .CSV or .TSV
+                const useFormulas = (els.formulaExportMode.value === 'formulas');
+                if (fmtObj.id === 'csv' || fmtObj.id === 'tsv') {
+                    const aoa = buildSheet2dArrayFromSheetJs(chosenSheet, useFormulas);
+                    const tmpSh = XLSX.utils.aoa_to_sheet(aoa);
+                    const sep = fmtObj.id === 'tsv' ? '\t' : ',';
+                    const textOut = '\uFEFF' + XLSX.utils.sheet_to_csv(tmpSh, { FS: sep });
+                    triggerBlobDownload(new Blob([textOut], { type: 'text/plain;charset=utf-8' }), finalFileName);
+                    hideLoading();
+                    showToast('Exported ' + fmtObj.ext.toUpperCase() + ' "' + finalFileName + '"!', 'success');
+                    return;
+                }
+
+                // 5. Target: .JSON
+                if (fmtObj.id === 'json') {
+                    const aoa = buildSheet2dArrayFromSheetJs(chosenSheet, useFormulas);
+                    let headers = [];
+                    let startIdx = 0;
+                    for (let i = 0; i < aoa.length; i++) {
+                        if (aoa[i].some(function (v) { return String(v).trim() !== ''; })) {
+                            headers = aoa[i].map(function (h, cIdx) {
+                                const clean = String(h || '').trim();
+                                return clean || colIndexToLetter(cIdx + 1);
+                            });
+                            startIdx = i + 1;
+                            break;
+                        }
+                    }
+                    const records = [];
+                    for (let r = startIdx; r < aoa.length; r++) {
+                        if (!aoa[r].some(function (v) { return String(v).trim() !== ''; })) continue;
+                        const obj = {};
+                        headers.forEach(function (hKey, cIdx) {
+                            obj[hKey] = aoa[r][cIdx] !== undefined ? aoa[r][cIdx] : '';
+                        });
+                        records.push(obj);
+                    }
+                    triggerBlobDownload(new Blob([JSON.stringify(records, null, 2)], { type: 'application/json;charset=utf-8' }), finalFileName);
+                    hideLoading();
+                    showToast('Exported JSON "' + finalFileName + '"!', 'success');
+                    return;
+                }
+
+                // 6. Target: .XLS (BIFF8), .XLSB, .ODS
+                const bookTypeMap = { xls: 'biff8', xlsb: 'xlsb', ods: 'ods' };
+                const outArr = XLSX.write(state.sheetJsWorkbook, {
+                    bookType: bookTypeMap[fmtObj.id] || 'xlsx',
+                    type: 'array',
+                    cellDates: true
+                });
+                triggerBlobDownload(new Blob([outArr], { type: 'application/octet-stream' }), finalFileName);
+                hideLoading();
+                showToast('Converted & downloaded "' + finalFileName + '"!', 'success');
+            } catch (err) {
+                hideLoading();
+                showToast('Conversion failed: ' + (err.message || err), 'error');
+            }
+        }
+
+        // =========================================================================
+        // 9. EVENT LISTENERS
+        // =========================================================================
+        function bindConverterEvents() {
+            // File Browse & Replace Triggers
+            els.uploadDropzone.addEventListener('click', function () { els.fileInput.click(); });
+            els.btnHeaderReplace.addEventListener('click', function () { els.fileInput.click(); });
+            els.btnReplaceFile.addEventListener('click', function () { els.fileInput.click(); });
+            els.fileInput.addEventListener('change', function (e) {
+                const file = e.target.files && e.target.files[0];
+                if (file) handleIncomingFile(file);
+                els.fileInput.value = '';
+            });
+
+            // Drag & Drop Support
+            ['dragenter', 'dragover'].forEach(function (evName) {
+                els.uploadDropzone.addEventListener(evName, function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    els.uploadDropzone.classList.add('dropzone-dragover');
+                });
+                window.addEventListener(evName, function (e) { e.preventDefault(); });
+            });
+            ['dragleave', 'drop'].forEach(function (evName) {
+                els.uploadDropzone.addEventListener(evName, function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    els.uploadDropzone.classList.remove('dropzone-dragover');
+                });
+            });
+            window.addEventListener('drop', function (e) {
+                e.preventDefault();
+                const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+                if (file) handleIncomingFile(file);
+            });
+
+            // Clear File Triggers (Header, Active File Card, Footer)
+            els.btnHeaderClear.addEventListener('click', function () { clearLoadedFile(false); });
+            els.btnCardClear.addEventListener('click', function () { clearLoadedFile(false); });
+            els.btnFooterClear.addEventListener('click', function () { clearLoadedFile(false); });
+
+            // Preview Modal Triggers (Active File Card & Footer Before Convert)
+            els.btnCardPreview.addEventListener('click', openPreviewModal);
+            els.btnFooterPreview.addEventListener('click', openPreviewModal);
+            els.btnClosePreview.addEventListener('click', closePreviewModal);
+            els.previewModal.addEventListener('click', function (e) {
+                if (e.target === els.previewModal) closePreviewModal();
+            });
+
+            // Preview Modal Toolbar & Cell Click Inspector
+            els.previewTbody.addEventListener('click', function (e) {
+                const td = e.target.closest('td.sheet-cell');
+                if (!td) return;
+                const r = parseInt(td.getAttribute('data-r'), 10);
+                const c = parseInt(td.getAttribute('data-c'), 10);
+                if (r && c) inspectPreviewCell(r, c);
+            });
+
+            els.previewSearchInput.addEventListener('input', function () {
+                state.previewSearchQuery = els.previewSearchInput.value;
+                els.btnPreviewClearSearch.classList.toggle('hidden', state.previewSearchQuery.length === 0);
+                renderPreviewTable();
+            });
+            els.btnPreviewClearSearch.addEventListener('click', function () {
+                state.previewSearchQuery = '';
+                els.previewSearchInput.value = '';
+                els.btnPreviewClearSearch.classList.add('hidden');
+                renderPreviewTable();
+            });
+
+            els.btnPreviewFormulas.addEventListener('click', function () {
+                state.previewShowFormulas = !state.previewShowFormulas;
+                syncPreviewFormulaToggleStyle();
+                renderPreviewTable();
+                inspectPreviewCell(state.previewSelectedCell.r, state.previewSelectedCell.c);
+            });
+
+            els.btnPreviewZoomOut.addEventListener('click', function () { applyPreviewZoom(state.previewZoomPercent - 10); });
+            els.btnPreviewZoomIn.addEventListener('click', function () { applyPreviewZoom(state.previewZoomPercent + 10); });
+            els.btnPreviewZoomReset.addEventListener('click', function () { applyPreviewZoom(100); });
+            els.btnPreviewZoomFit.addEventListener('click', fitPreviewToModal);
+            els.btnPreviewConvert.addEventListener('click', convertAndDownload);
+
+            els.btnPreviewMoreRows.addEventListener('click', function () {
+                state.previewRowLimit += 2500;
+                renderPreviewTable();
+            });
+            els.btnPreviewAllRows.addEventListener('click', function () {
+                const b = state.previewBounds[state.previewActiveSheet];
+                state.previewRowLimit = b ? b.maxRow + 100 : 999999;
+                renderPreviewTable();
+                showToast('Loaded all rows of "' + state.previewActiveSheet + '".', 'success');
+            });
+
+            window.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && state.previewOpen) {
+                    closePreviewModal();
+                }
+            });
+
+            // Worksheet Selector Update
+            els.sourceSheetSelect.addEventListener('change', function () {
+                state.targetSheet = els.sourceSheetSelect.value;
+                updateFidelityIndicator();
+            });
+
+            // Primary Convert & Download Action
+            els.btnConvertDownload.addEventListener('click', convertAndDownload);
+
+            // Password Modal Controls
+            els.btnTogglePwd.addEventListener('click', function () {
+                const isPwd = els.pwdInput.type === 'password';
+                els.pwdInput.type = isPwd ? 'text' : 'password';
+                els.btnTogglePwd.innerHTML = '<i data-lucide="' + (isPwd ? 'eye-off' : 'eye') + '" class="w-4 h-4"></i>';
+                lucide.createIcons({ nodes: [els.btnTogglePwd] });
+            });
+            els.btnPwdCancel.addEventListener('click', closePasswordModal);
+            els.btnPwdSubmit.addEventListener('click', submitPasswordUnlock);
+            els.pwdInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitPasswordUnlock();
+                } else if (e.key === 'Escape') {
+                    closePasswordModal();
+                }
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', function () {
+            lucide.createIcons();
+            bindConverterEvents();
+        });
+    </script>
+</body>
+</html>
